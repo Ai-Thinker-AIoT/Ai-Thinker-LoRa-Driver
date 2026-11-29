@@ -63,6 +63,7 @@
 | `Ra-01H/` | `STM32F103C8T6-Demo` | 上述收发 Demo 的 868 MHz 版 | 868 MHz |
 | `Ra-01H/` | `STM32F103C8T6-PingPong` | 上述 PingPong 的 868 MHz 版 | 868 MHz |
 | `Ra-01H/` | `STM32F103C8T6-LedControl` | 上述 LED 示例的 868 MHz 版 | 868 MHz |
+| [`Ra-02/`](Ra-02/) | [`Demo`](Ra-01/STM32F103C8T6-Demo) / [`PingPong`](Ra-01/STM32F103C8T6-PingPong) / [`LedControl`](Ra-01/STM32F103C8T6-LedControl) / [`CubeMX PingPong`](Ra-01/STM32F103C8T6-CubeMX-PingPong) | 指向 `Ra-01/` 的软链接：同一份代码，只差天线形式 | 435 / 434 / 470.5 / 470 MHz |
 
 > **注意**：Ra-01H/ 下的三个 868 MHz 派生工程仍在手工验证，暂不纳入本仓库提交（目录保留在本地，验证通过后再入库）。
 

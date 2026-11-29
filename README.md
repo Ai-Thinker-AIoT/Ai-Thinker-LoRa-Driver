@@ -63,6 +63,7 @@
 | `Ra-01H/` | `STM32F103C8T6-Demo` | 868 MHz build of the TX/RX demo | 868 MHz |
 | `Ra-01H/` | `STM32F103C8T6-PingPong` | 868 MHz build of PingPong | 868 MHz |
 | `Ra-01H/` | `STM32F103C8T6-LedControl` | 868 MHz build of the LED demo | 868 MHz |
+| [`Ra-02/`](Ra-02/) | [`Demo`](Ra-01/STM32F103C8T6-Demo) / [`PingPong`](Ra-01/STM32F103C8T6-PingPong) / [`LedControl`](Ra-01/STM32F103C8T6-LedControl) / [`CubeMX PingPong`](Ra-01/STM32F103C8T6-CubeMX-PingPong) | junctions into `Ra-01/`: same code, only the antenna differs | 435 / 434 / 470.5 / 470 MHz |
 
 > **Note**: the three 868 MHz Ra-01H builds in Ra-01H/ are still under manual verification and are deliberately left out of the commits for now. The folders stay on disk; they will be committed once verified.
 
