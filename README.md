@@ -66,6 +66,10 @@
 
 > **Note**: the three 868 MHz Ra-01H builds in Ra-01H/ are still under manual verification and are deliberately left out of the commits for now. The folders stay on disk; they will be committed once verified.
 
+![PING/PONG serial log — Ra-01/STM32F103C8T6-CubeMX-PingPong](Assets/CubeMX-PingPong/pingpong-serial-log-master-slave.png)
+
+*`Ra-01/STM32F103C8T6-CubeMX-PingPong` (the CubeMX + HAL rebuild): master left, slave right, 470 MHz at bench distance.*
+
 > The Ra-01H builds additionally fix the SX1276 LF/HF front-end selection and `RegDetectOptimize`; they are valid for Ra-01H hardware only. `Ra-02/` does not duplicate the code: its three project folders are **relative symlinks** into `../Ra-01/` (Git records them as mode `120000`), since the radio and pinout are identical — edit once, both modules see it.
 
 ---
