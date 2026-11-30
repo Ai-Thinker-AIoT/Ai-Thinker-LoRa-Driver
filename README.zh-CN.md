@@ -63,7 +63,7 @@
 | `Ra-01H/` | `STM32F103C8T6-Demo` | 上述收发 Demo 的 868 MHz 版 | 868 MHz |
 | `Ra-01H/` | `STM32F103C8T6-PingPong` | 上述 PingPong 的 868 MHz 版 | 868 MHz |
 | `Ra-01H/` | `STM32F103C8T6-LedControl` | 上述 LED 示例的 868 MHz 版 | 868 MHz |
-| [`Ra-02/`](Ra-02/) | [`Demo`](Ra-01/STM32F103C8T6-Demo) / [`PingPong`](Ra-01/STM32F103C8T6-PingPong) / [`LedControl`](Ra-01/STM32F103C8T6-LedControl) / [`CubeMX PingPong`](Ra-01/STM32F103C8T6-CubeMX-PingPong) | 指向 `Ra-01/` 的软链接：同一份代码，只差天线形式 | 435 / 434 / 470.5 / 470 MHz |
+| [`Ra-02/`](Ra-02/) | [`Demo`](Ra-01/STM32F103C8T6-Demo) / [`PingPong`](Ra-01/STM32F103C8T6-PingPong) / [`LedControl`](Ra-01/STM32F103C8T6-LedControl) / [`CubeMX PingPong`](Ra-01/STM32F103C8T6-CubeMX-PingPong) | 与 `Ra-01/` 共用：同一份代码，只差天线形式；索引见 [`Ra-02/README.md`](Ra-02/README.md) | 435 / 434 / 470.5 / 470 MHz |
 
 > **注意**：Ra-01H/ 下的三个 868 MHz 派生工程仍在手工验证，暂不纳入本仓库提交（目录保留在本地，验证通过后再入库）。
 
@@ -71,7 +71,7 @@
 
 *`Ra-01/STM32F103C8T6-CubeMX-PingPong`（CubeMX + HAL 重建版）：左主机、右从机，470 MHz 台面测试。*
 
-> Ra-01H 的三份工程在驱动层额外补了 SX1276 的 LF/HF 前端切换与 `RegDetectOptimize`，**仅适用于 Ra-01H 硬件**。Ra-02 目录不复制代码：`Ra-02/` 下的三个工程目录都是指向 `../Ra-01/` 的**相对符号链接**（Git 以 mode `120000` 记录），射频与引脚完全一致，改一处两边同时生效。
+> Ra-01H 的三份工程在驱动层额外补了 SX1276 的 LF/HF 前端切换与 `RegDetectOptimize`，**仅适用于 Ra-01H 硬件**。Ra-02 目录不复制代码：[`Ra-02/README.md`](Ra-02/README.md) 是进入 `Ra-01/` 工程的索引——代码只有一份，改 `Ra-01/` 即可，两个模组共用。
 
 ---
 
