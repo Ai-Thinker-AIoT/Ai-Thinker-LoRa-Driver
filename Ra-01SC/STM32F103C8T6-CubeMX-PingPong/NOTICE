@@ -1,0 +1,33 @@
+第三方代码许可说明（NOTICE）
+================================
+
+本仓库的 `radio/` 目录（包括 `radio/llcc68/` 下的 llcc68.c / llcc68.h /
+radio.c / radio.h / llcc68-board.h）来源于 Semtech 官方 LLCC68 / SX126x
+射频驱动参考实现，其版权与许可如下：
+
+  Copyright (c) 2013-2017 Semtech
+  Revised BSD License
+
+该部分代码采用 **Revised BSD License**（3-Clause BSD），其原始版权声明
+与许可条件已保留在对应源文件头部，开源发布时须一并保留，不得删除。
+
+本仓库其余由作者编写的代码（如 Core/、HAL/LLCC68STM32F103-board.c、
+RA01SC.ioc 等）采用 MIT License，见根目录 LICENSE 文件。
+
+--------------------------------------------
+Revised BSD License（摘要）
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
