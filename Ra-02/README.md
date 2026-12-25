@@ -10,3 +10,4 @@ Ra-01 and Ra-02 share the identical SX1278 radio section and the same STM32F103C
 | STM32F103C8T6-PingPong | 434 MHz | [`Ra-01/STM32F103C8T6-PingPong`](../Ra-01/STM32F103C8T6-PingPong) |
 | STM32F103C8T6-LedControl | 470.5 MHz | [`Ra-01/STM32F103C8T6-LedControl`](../Ra-01/STM32F103C8T6-LedControl) |
 | STM32F103C8T6-CubeMX-PingPong | 470 MHz | [`Ra-01/STM32F103C8T6-CubeMX-PingPong`](../Ra-01/STM32F103C8T6-CubeMX-PingPong) |
+| STM32F103C8T6-OLED-Temp-RH | 470.5 MHz | [`Ra-01/STM32F103C8T6-OLED-Temp-RH`](../Ra-01/STM32F103C8T6-OLED-Temp-RH) |
