@@ -1,0 +1,1149 @@
+{
+  "format": "tilemcu-project",
+  "formatVersion": 1,
+  "app": "TileMCU",
+  "savedAt": "2026-12-26T02:09:52+08:00",
+  "project": {
+    "version": 1,
+    "name": "Ra-20_Slave_OLED",
+    "chip": "STM32F103C8T6",
+    "mainRoutine": "main",
+    "routines": [
+      {
+        "id": "main",
+        "name": "主程序",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "uart.init",
+            "label": "USART1 调试串口 115200",
+            "x": 60,
+            "y": 70,
+            "params": {
+              "baud": "115200",
+              "instance": "USART1",
+              "rx": "PA10",
+              "tx": "PA9"
+            }
+          },
+          {
+            "id": "b2",
+            "type": "module.init",
+            "label": "Ra-20 初始化（SPI1）",
+            "x": 1620,
+            "y": 70,
+            "params": {
+              "baud": "115200",
+              "busy": "PA0",
+              "ce": "PB2",
+              "cs": "PA4",
+              "instance": "lora_ra_01sc",
+              "irq": "PB1",
+              "miso": "PA6",
+              "module": "Ra-20",
+              "mosi": "PA7",
+              "rst_n": "PB14",
+              "rx": "PA10",
+              "sck": "PA5",
+              "spi": "SPI1",
+              "tx": "PA9",
+              "uart": "USART1"
+            }
+          },
+          {
+            "id": "b3",
+            "type": "lora.config",
+            "label": "LoRa 配置：470.5 MHz / BW 125 / SF 9 / CR 4/5 / 22 dBm",
+            "x": 1880,
+            "y": 70,
+            "params": {
+              "bandwidth": "125",
+              "cr": "4/5",
+              "crc": "开启",
+              "frequency": "470.5",
+              "instance": "lora_ra_01sc",
+              "module": "Ra-20",
+              "power": "22",
+              "preamble": "8",
+              "sf": "9",
+              "sync": "0x12"
+            }
+          },
+          {
+            "id": "b4",
+            "type": "uart.send",
+            "label": "打印 PingPong 配置横幅",
+            "x": 2140,
+            "y": 70,
+            "params": {
+              "data": "=== TileMCU Ra-20 PingPong-OLED [Slave-OLED] | LR2021 | 470.5 MHz BW125 SF9 CR4/5 22dBm ===\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b5",
+            "type": "lora.start_receive",
+            "label": "上电进入首轮接收窗口",
+            "x": 2400,
+            "y": 70,
+            "params": {
+              "instance": "lora_ra_01sc",
+              "mode": "单次接收(超时)",
+              "module": "Ra-20",
+              "timeout_ms": "1000"
+            }
+          },
+          {
+            "id": "b6",
+            "type": "flow.loop",
+            "label": "PingPong 主循环",
+            "x": 2660,
+            "y": 70,
+            "params": {
+              "condition": "1"
+            }
+          },
+          {
+            "id": "b7",
+            "type": "module.recv",
+            "label": "接收数据到 rx_len / lora_rx_msg",
+            "x": 2920,
+            "y": 70,
+            "params": {
+              "data_var": "lora_rx_msg",
+              "instance": "lora_ra_01sc",
+              "module": "Ra-20",
+              "variable": "rx_len"
+            }
+          },
+          {
+            "id": "b8",
+            "type": "flow.if",
+            "label": "本轮是否收到数据？",
+            "x": 3180,
+            "y": 70,
+            "params": {
+              "condition": "rx_len \u003e 0"
+            }
+          },
+          {
+            "id": "b9",
+            "type": "lora.read_signal",
+            "label": "读取 RSSI / SNR",
+            "x": 3440,
+            "y": 70,
+            "params": {
+              "instance": "lora_ra_01sc",
+              "module": "Ra-20",
+              "rssi_var": "rssi",
+              "snr_var": "snr"
+            }
+          },
+          {
+            "id": "b10",
+            "type": "flow.if",
+            "label": "收到主机 M:%d？",
+            "x": 3180,
+            "y": 220,
+            "params": {
+              "condition": "sscanf(lora_rx_msg, \"M:%d\", \u0026ack_num) == 1"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b11",
+            "type": "flow.add",
+            "label": "收包计数 +1",
+            "x": 2660,
+            "y": 370,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "rx_count"
+            }
+          },
+          {
+            "id": "b12",
+            "type": "flow.if",
+            "label": "当前还是主机？",
+            "x": 2920,
+            "y": 820,
+            "params": {
+              "condition": "is_master"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b13",
+            "type": "flow.set",
+            "label": "主机降级为从机",
+            "x": 2920,
+            "y": 970,
+            "params": {
+              "value": "false",
+              "variable": "is_master"
+            }
+          },
+          {
+            "id": "b14",
+            "type": "uart.send",
+            "label": "打印收到主机计数",
+            "x": 3180,
+            "y": 970,
+            "params": {
+              "args": "ack_num, ack_num, rep_num",
+              "data": "RX M:%d -\u003e ACK:%d REP:%d\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b15",
+            "type": "flow.delay",
+            "label": "从机 10ms 转向延时",
+            "x": 3180,
+            "y": 1120,
+            "params": {
+              "ms": "10"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b17",
+            "type": "uart.send",
+            "label": "打印从机回复计数",
+            "x": 3180,
+            "y": 1420,
+            "params": {
+              "args": "rep_num",
+              "data": "TX S:%d OK\r\n",
+              "instance": "USART1"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b18",
+            "type": "lora.start_receive",
+            "label": "回复 PONG 后继续监听",
+            "x": 2660,
+            "y": 1420,
+            "params": {
+              "instance": "lora_ra_01sc",
+              "mode": "单次接收(超时)",
+              "module": "Ra-20",
+              "timeout_ms": "1000"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b19",
+            "type": "flow.if",
+            "label": "收到从机 S:%d？",
+            "x": 2920,
+            "y": 370,
+            "params": {
+              "condition": "sscanf(lora_rx_msg, \"S:%d\", \u0026ack_num) == 1"
+            }
+          },
+          {
+            "id": "b20",
+            "type": "flow.add",
+            "label": "PONG 收包计数 +1",
+            "x": 3440,
+            "y": 520,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "rx_count"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b21",
+            "type": "uart.send",
+            "label": "打印收到从机计数",
+            "x": 3440,
+            "y": 970,
+            "params": {
+              "args": "ack_num, ack_num, rep_num",
+              "data": "RX S:%d -\u003e ACK:%d REP:%d\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b22",
+            "type": "flow.if",
+            "label": "主机收到 PONG 才能发下一帧",
+            "x": 2920,
+            "y": 1120,
+            "params": {
+              "condition": "is_master"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b23",
+            "type": "flow.delay",
+            "label": "主机 300ms 发送间隔",
+            "x": 2920,
+            "y": 1270,
+            "params": {
+              "ms": "1000"
+            }
+          },
+          {
+            "id": "b25",
+            "type": "flow.add",
+            "label": "PING 发送计数 +1（PONG 后）",
+            "x": 2660,
+            "y": 1570,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "tx_count"
+            }
+          },
+          {
+            "id": "b26",
+            "type": "uart.send",
+            "label": "打印主机发送计数",
+            "x": 2920,
+            "y": 1570,
+            "params": {
+              "args": "rep_num",
+              "data": "TX M:%d OK\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b27",
+            "type": "lora.start_receive",
+            "label": "发送 PING 后等待 PONG",
+            "x": 3180,
+            "y": 1570,
+            "params": {
+              "instance": "lora_ra_01sc",
+              "mode": "单次接收(超时)",
+              "module": "Ra-20",
+              "timeout_ms": "1000"
+            }
+          },
+          {
+            "id": "b28",
+            "type": "lora.start_receive",
+            "label": "从机继续等待下一轮 PING",
+            "x": 3180,
+            "y": 1270,
+            "params": {
+              "instance": "lora_ra_01sc",
+              "mode": "单次接收(超时)",
+              "module": "Ra-20",
+              "timeout_ms": "1000"
+            }
+          },
+          {
+            "id": "b29",
+            "type": "uart.send",
+            "label": "打印未知数据包",
+            "x": 3180,
+            "y": 520,
+            "params": {
+              "data": "RX unknown packet, ignored\r\n",
+              "instance": "USART1"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b30",
+            "type": "lora.start_receive",
+            "label": "忽略后继续监听",
+            "x": 2920,
+            "y": 670,
+            "params": {
+              "instance": "lora_ra_01sc",
+              "mode": "单次接收(超时)",
+              "module": "Ra-20",
+              "timeout_ms": "1000"
+            }
+          },
+          {
+            "id": "b31",
+            "type": "flow.if",
+            "label": "接收超时后主机才发 PING",
+            "x": 3440,
+            "y": 220,
+            "params": {
+              "condition": "is_master"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b32",
+            "type": "flow.delay",
+            "label": "主机超时后 300ms 节拍",
+            "x": 2920,
+            "y": 220,
+            "params": {
+              "ms": "1000"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b34",
+            "type": "flow.add",
+            "label": "PING 发送计数 +1（超时）",
+            "x": 2660,
+            "y": 970,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "tx_count"
+            }
+          },
+          {
+            "id": "b35",
+            "type": "uart.send",
+            "label": "打印超时发送计数",
+            "x": 3440,
+            "y": 1120,
+            "params": {
+              "args": "rep_num, ack_num, rep_num",
+              "data": "RX timeout -\u003e TX M:%d (ACK:%d REP:%d)\r\n",
+              "instance": "USART1"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b36",
+            "type": "lora.start_receive",
+            "label": "发送后开启下一轮接收",
+            "x": 2660,
+            "y": 1120,
+            "params": {
+              "instance": "lora_ra_01sc",
+              "mode": "单次接收(超时)",
+              "module": "Ra-20",
+              "timeout_ms": "1000"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b37",
+            "type": "lora.start_receive",
+            "label": "从机接收超时后继续监听",
+            "x": 2660,
+            "y": 220,
+            "params": {
+              "instance": "lora_ra_01sc",
+              "mode": "单次接收(超时)",
+              "module": "Ra-20",
+              "timeout_ms": "1000"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "oled_init",
+            "type": "oled.init",
+            "label": "OLED Init (SW-I2C PB10/PB11)",
+            "x": 320,
+            "y": 70,
+            "params": {
+              "address": "0x3C",
+              "bus": "I2C1",
+              "driver": "SSD1306",
+              "height": "64",
+              "instance": "oled_a",
+              "interface": "I2C",
+              "mode": "跟随总线",
+              "scl": "PB10",
+              "sda": "PB11",
+              "speed": "跟随总线",
+              "width": "128"
+            }
+          },
+          {
+            "id": "oled_ascii",
+            "type": "oled.font_ascii",
+            "label": "Import Full ASCII Font",
+            "x": 580,
+            "y": 70
+          },
+          {
+            "id": "oled_l1",
+            "type": "oled.show",
+            "label": "OLED L1 Role",
+            "x": 840,
+            "y": 70,
+            "params": {
+              "align": "居中",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "1",
+              "mode": "文本",
+              "model": "通用",
+              "text": "Slave"
+            }
+          },
+          {
+            "id": "oled_l2",
+            "type": "oled.show",
+            "label": "OLED L2 ACK",
+            "x": 1100,
+            "y": 70,
+            "params": {
+              "align": "居中",
+              "args": "ack_num",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "2",
+              "mode": "文本",
+              "model": "通用",
+              "text": "ACK: %d"
+            }
+          },
+          {
+            "id": "oled_l3",
+            "type": "oled.show",
+            "label": "OLED L3 REP",
+            "x": 1360,
+            "y": 70,
+            "params": {
+              "align": "居中",
+              "args": "rep_num",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "3",
+              "mode": "文本",
+              "model": "通用",
+              "text": "REP: %d"
+            }
+          },
+          {
+            "id": "rep_inc_s",
+            "type": "flow.add",
+            "label": "从机 REP +1",
+            "x": 3440,
+            "y": 370,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "rep_num"
+            }
+          },
+          {
+            "id": "oled_s_l2",
+            "type": "oled.show",
+            "label": "刷新 OLED L2 ACK",
+            "x": 2660,
+            "y": 520,
+            "params": {
+              "align": "居中",
+              "args": "ack_num",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "2",
+              "mode": "文本",
+              "model": "通用",
+              "text": "ACK: %d"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "oled_s_l3",
+            "type": "oled.show",
+            "label": "刷新 OLED L3 REP",
+            "x": 3440,
+            "y": 670,
+            "params": {
+              "align": "居中",
+              "args": "rep_num",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "3",
+              "mode": "文本",
+              "model": "通用",
+              "text": "REP: %d"
+            }
+          },
+          {
+            "id": "send_s",
+            "type": "code.custom",
+            "label": "从机回复 S:%d",
+            "x": 2660,
+            "y": 1270,
+            "params": {
+              "code": "{ static char tx_pkt[32]; snprintf(tx_pkt, sizeof(tx_pkt), \"S:%d\", rep_num); TileMCU_Ra_20_SendText(tx_pkt); }"
+            }
+          },
+          {
+            "id": "rep_inc_m",
+            "type": "flow.add",
+            "label": "主机 REP +1",
+            "x": 2660,
+            "y": 670,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "rep_num"
+            }
+          },
+          {
+            "id": "oled_m_l2",
+            "type": "oled.show",
+            "label": "刷新 OLED L2 ACK",
+            "x": 3440,
+            "y": 820,
+            "params": {
+              "align": "居中",
+              "args": "ack_num",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "2",
+              "mode": "文本",
+              "model": "通用",
+              "text": "ACK: %d"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "oled_m_l3",
+            "type": "oled.show",
+            "label": "刷新 OLED L3 REP",
+            "x": 2660,
+            "y": 820,
+            "params": {
+              "align": "居中",
+              "args": "rep_num",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "3",
+              "mode": "文本",
+              "model": "通用",
+              "text": "REP: %d"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "send_m",
+            "type": "code.custom",
+            "label": "主机发送 M:%d",
+            "x": 2920,
+            "y": 1420,
+            "params": {
+              "code": "{ static char tx_pkt[32]; snprintf(tx_pkt, sizeof(tx_pkt), \"M:%d\", rep_num); TileMCU_Ra_20_SendText(tx_pkt); }"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "rep_inc_to",
+            "type": "flow.add",
+            "label": "主机超时 REP +1",
+            "x": 3180,
+            "y": 370,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "rep_num"
+            }
+          },
+          {
+            "id": "oled_to_l2",
+            "type": "oled.show",
+            "label": "刷新 OLED L2 ACK",
+            "x": 2920,
+            "y": 520,
+            "params": {
+              "align": "居中",
+              "args": "ack_num",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "2",
+              "mode": "文本",
+              "model": "通用",
+              "text": "ACK: %d"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "oled_to_l3",
+            "type": "oled.show",
+            "label": "刷新 OLED L3 REP",
+            "x": 3180,
+            "y": 670,
+            "params": {
+              "align": "居中",
+              "args": "rep_num",
+              "col": "0",
+              "font": "16x16",
+              "instance": "oled_a",
+              "layout": "单行",
+              "line": "3",
+              "mode": "文本",
+              "model": "通用",
+              "text": "REP: %d"
+            }
+          },
+          {
+            "id": "send_to",
+            "type": "code.custom",
+            "label": "主机超时发送 M:%d",
+            "x": 3180,
+            "y": 820,
+            "params": {
+              "code": "{ static char tx_pkt[32]; snprintf(tx_pkt, sizeof(tx_pkt), \"M:%d\", rep_num); TileMCU_Ra_20_SendText(tx_pkt); }"
+            },
+            "rotation": 2
+          }
+        ],
+        "edges": [
+          {
+            "id": "e2",
+            "from": "b2",
+            "fromPort": "out",
+            "to": "b3",
+            "toPort": "in"
+          },
+          {
+            "id": "e3",
+            "from": "b3",
+            "fromPort": "out",
+            "to": "b4",
+            "toPort": "in"
+          },
+          {
+            "id": "e4",
+            "from": "b4",
+            "fromPort": "out",
+            "to": "b5",
+            "toPort": "in"
+          },
+          {
+            "id": "e5",
+            "from": "b5",
+            "fromPort": "out",
+            "to": "b6",
+            "toPort": "in"
+          },
+          {
+            "id": "e6",
+            "from": "b6",
+            "fromPort": "body",
+            "to": "b7",
+            "toPort": "in"
+          },
+          {
+            "id": "e7",
+            "from": "b7",
+            "fromPort": "out",
+            "to": "b8",
+            "toPort": "in"
+          },
+          {
+            "id": "e8",
+            "from": "b8",
+            "fromPort": "true",
+            "to": "b9",
+            "toPort": "in"
+          },
+          {
+            "id": "e9",
+            "from": "b9",
+            "fromPort": "out",
+            "to": "b10",
+            "toPort": "in"
+          },
+          {
+            "id": "e10",
+            "from": "b10",
+            "fromPort": "true",
+            "to": "b11",
+            "toPort": "in"
+          },
+          {
+            "id": "e12",
+            "from": "b12",
+            "fromPort": "true",
+            "to": "b13",
+            "toPort": "in"
+          },
+          {
+            "id": "e13",
+            "from": "b12",
+            "fromPort": "next",
+            "to": "b14",
+            "toPort": "in"
+          },
+          {
+            "id": "e14",
+            "from": "b14",
+            "fromPort": "out",
+            "to": "b15",
+            "toPort": "in"
+          },
+          {
+            "id": "e17",
+            "from": "b17",
+            "fromPort": "out",
+            "to": "b18",
+            "toPort": "in"
+          },
+          {
+            "id": "e18",
+            "from": "b10",
+            "fromPort": "false",
+            "to": "b19",
+            "toPort": "in"
+          },
+          {
+            "id": "e19",
+            "from": "b19",
+            "fromPort": "true",
+            "to": "b20",
+            "toPort": "in"
+          },
+          {
+            "id": "e21",
+            "from": "b21",
+            "fromPort": "out",
+            "to": "b22",
+            "toPort": "in"
+          },
+          {
+            "id": "e22",
+            "from": "b22",
+            "fromPort": "true",
+            "to": "b23",
+            "toPort": "in"
+          },
+          {
+            "id": "e25",
+            "from": "b25",
+            "fromPort": "out",
+            "to": "b26",
+            "toPort": "in"
+          },
+          {
+            "id": "e26",
+            "from": "b26",
+            "fromPort": "out",
+            "to": "b27",
+            "toPort": "in"
+          },
+          {
+            "id": "e27",
+            "from": "b22",
+            "fromPort": "false",
+            "to": "b28",
+            "toPort": "in"
+          },
+          {
+            "id": "e28",
+            "from": "b19",
+            "fromPort": "false",
+            "to": "b29",
+            "toPort": "in"
+          },
+          {
+            "id": "e29",
+            "from": "b29",
+            "fromPort": "out",
+            "to": "b30",
+            "toPort": "in"
+          },
+          {
+            "id": "e30",
+            "from": "b8",
+            "fromPort": "false",
+            "to": "b31",
+            "toPort": "in"
+          },
+          {
+            "id": "e31",
+            "from": "b31",
+            "fromPort": "true",
+            "to": "b32",
+            "toPort": "in"
+          },
+          {
+            "id": "e34",
+            "from": "b34",
+            "fromPort": "out",
+            "to": "b35",
+            "toPort": "in"
+          },
+          {
+            "id": "e35",
+            "from": "b35",
+            "fromPort": "out",
+            "to": "b36",
+            "toPort": "in"
+          },
+          {
+            "id": "e36",
+            "from": "b31",
+            "fromPort": "false",
+            "to": "b37",
+            "toPort": "in"
+          },
+          {
+            "id": "e15",
+            "from": "b1",
+            "fromPort": "out",
+            "to": "oled_init",
+            "toPort": "in"
+          },
+          {
+            "id": "e16",
+            "from": "oled_init",
+            "fromPort": "out",
+            "to": "oled_ascii",
+            "toPort": "in"
+          },
+          {
+            "id": "e23",
+            "from": "oled_ascii",
+            "fromPort": "out",
+            "to": "oled_l1",
+            "toPort": "in"
+          },
+          {
+            "id": "e24",
+            "from": "oled_l1",
+            "fromPort": "out",
+            "to": "oled_l2",
+            "toPort": "in"
+          },
+          {
+            "id": "e32",
+            "from": "oled_l2",
+            "fromPort": "out",
+            "to": "oled_l3",
+            "toPort": "in"
+          },
+          {
+            "id": "e1",
+            "from": "oled_l3",
+            "fromPort": "out",
+            "to": "b2",
+            "toPort": "in"
+          },
+          {
+            "id": "e33",
+            "from": "b11",
+            "fromPort": "out",
+            "to": "rep_inc_s",
+            "toPort": "in"
+          },
+          {
+            "id": "e37",
+            "from": "rep_inc_s",
+            "fromPort": "out",
+            "to": "oled_s_l2",
+            "toPort": "in"
+          },
+          {
+            "id": "e38",
+            "from": "oled_s_l2",
+            "fromPort": "out",
+            "to": "oled_s_l3",
+            "toPort": "in"
+          },
+          {
+            "id": "e11",
+            "from": "oled_s_l3",
+            "fromPort": "out",
+            "to": "b12",
+            "toPort": "in"
+          },
+          {
+            "id": "e39",
+            "from": "b15",
+            "fromPort": "out",
+            "to": "send_s",
+            "toPort": "in"
+          },
+          {
+            "id": "e40",
+            "from": "send_s",
+            "fromPort": "out",
+            "to": "b17",
+            "toPort": "in"
+          },
+          {
+            "id": "e41",
+            "from": "b20",
+            "fromPort": "out",
+            "to": "rep_inc_m",
+            "toPort": "in"
+          },
+          {
+            "id": "e42",
+            "from": "rep_inc_m",
+            "fromPort": "out",
+            "to": "oled_m_l2",
+            "toPort": "in"
+          },
+          {
+            "id": "e43",
+            "from": "oled_m_l2",
+            "fromPort": "out",
+            "to": "oled_m_l3",
+            "toPort": "in"
+          },
+          {
+            "id": "e20",
+            "from": "oled_m_l3",
+            "fromPort": "out",
+            "to": "b21",
+            "toPort": "in"
+          },
+          {
+            "id": "e44",
+            "from": "b23",
+            "fromPort": "out",
+            "to": "send_m",
+            "toPort": "in"
+          },
+          {
+            "id": "e45",
+            "from": "send_m",
+            "fromPort": "out",
+            "to": "b25",
+            "toPort": "in"
+          },
+          {
+            "id": "e46",
+            "from": "b32",
+            "fromPort": "out",
+            "to": "rep_inc_to",
+            "toPort": "in"
+          },
+          {
+            "id": "e47",
+            "from": "rep_inc_to",
+            "fromPort": "out",
+            "to": "oled_to_l2",
+            "toPort": "in"
+          },
+          {
+            "id": "e48",
+            "from": "oled_to_l2",
+            "fromPort": "out",
+            "to": "oled_to_l3",
+            "toPort": "in"
+          },
+          {
+            "id": "e49",
+            "from": "oled_to_l3",
+            "fromPort": "out",
+            "to": "send_to",
+            "toPort": "in"
+          },
+          {
+            "id": "e50",
+            "from": "send_to",
+            "fromPort": "out",
+            "to": "b34",
+            "toPort": "in"
+          }
+        ]
+      }
+    ],
+    "businessCode": "/* 在这里编写文件作用域的业务代码（全局变量、辅助函数等）。 */\n",
+    "settings": {
+      "targetPlatform": "keil",
+      "toolchain": "armcc6",
+      "cStandard": "c11",
+      "optLevel": "-O0",
+      "floatAbi": "soft",
+      "defines": [
+        "TILEMCU_GENERATED"
+      ],
+      "includePaths": [
+        "Core/Inc",
+        "drivers"
+      ],
+      "libraries": [
+        "cmsis"
+      ]
+    },
+    "variables": [
+      {
+        "name": "is_master",
+        "type": "bool",
+        "init": "false",
+        "comment": "1=主机主动发 PING；0=从机只应答 PONG"
+      },
+      {
+        "name": "rx_len",
+        "type": "int",
+        "init": "0",
+        "comment": "最近一次无线接收长度"
+      },
+      {
+        "name": "rssi",
+        "type": "int",
+        "init": "0",
+        "comment": "最近一次收包 RSSI (dBm)"
+      },
+      {
+        "name": "snr",
+        "type": "int",
+        "init": "0",
+        "comment": "最近一次收包 SNR (dB)"
+      },
+      {
+        "name": "tx_count",
+        "type": "int",
+        "init": "0",
+        "comment": "PING 发送计数"
+      },
+      {
+        "name": "rx_count",
+        "type": "int",
+        "init": "0",
+        "comment": "收包计数"
+      },
+      {
+        "name": "ack_num",
+        "type": "int",
+        "init": "0",
+        "comment": "Peer count received in packet (ACK)"
+      },
+      {
+        "name": "rep_num",
+        "type": "int",
+        "init": "0",
+        "comment": "Local reply/send count (REP)"
+      }
+    ],
+    "history": {
+      "nodes": [
+        {
+          "id": "h1",
+          "kind": "init",
+          "label": "初始状态",
+          "at": "10:19:41",
+          "snapshot": "{\"version\":1,\"name\":\"Ra-20_Slave_OLED\",\"chip\":\"STM32F103C8T6\",\"mainRoutine\":\"main\",\"routines\":[{\"id\":\"main\",\"name\":\"主程序\",\"blocks\":[{\"id\":\"b1\",\"type\":\"uart.init\",\"label\":\"USART1 调试串口 115200\",\"x\":60,\"y\":70,\"params\":{\"baud\":\"115200\",\"instance\":\"USART1\",\"rx\":\"PA10\",\"tx\":\"PA9\"}},{\"id\":\"b2\",\"type\":\"module.init\",\"label\":\"Ra-20 初始化（SPI1）\",\"x\":1620,\"y\":70,\"params\":{\"baud\":\"115200\",\"busy\":\"PA0\",\"ce\":\"PB2\",\"cs\":\"PA4\",\"instance\":\"lora_ra_01sc\",\"irq\":\"PB1\",\"miso\":\"PA6\",\"module\":\"Ra-20\",\"mosi\":\"PA7\",\"rst_n\":\"PB14\",\"rx\":\"PA10\",\"sck\":\"PA5\",\"spi\":\"SPI1\",\"tx\":\"PA9\",\"uart\":\"USART1\"}},{\"id\":\"b3\",\"type\":\"lora.config\",\"label\":\"LoRa 配置：470.5 MHz / BW 125 / SF 9 / CR 4/5 / 22 dBm\",\"x\":1880,\"y\":70,\"params\":{\"bandwidth\":\"125\",\"cr\":\"4/5\",\"crc\":\"开启\",\"frequency\":\"470.5\",\"instance\":\"lora_ra_01sc\",\"module\":\"Ra-20\",\"power\":\"22\",\"preamble\":\"8\",\"sf\":\"9\",\"sync\":\"0x12\"}},{\"id\":\"b4\",\"type\":\"uart.send\",\"label\":\"打印 PingPong 配置横幅\",\"x\":2140,\"y\":70,\"params\":{\"data\":\"=== TileMCU Ra-20 PingPong-OLED [Slave-OLED] | LR2021 | 470.5 MHz BW125 SF9 CR4/5 22dBm ===\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b5\",\"type\":\"lora.start_receive\",\"label\":\"上电进入首轮接收窗口\",\"x\":2400,\"y\":70,\"params\":{\"instance\":\"lora_ra_01sc\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-20\",\"timeout_ms\":\"1000\"}},{\"id\":\"b6\",\"type\":\"flow.loop\",\"label\":\"PingPong 主循环\",\"x\":2660,\"y\":70,\"params\":{\"condition\":\"1\"}},{\"id\":\"b7\",\"type\":\"module.recv\",\"label\":\"接收数据到 rx_len / lora_rx_msg\",\"x\":2920,\"y\":70,\"params\":{\"data_var\":\"lora_rx_msg\",\"instance\":\"lora_ra_01sc\",\"module\":\"Ra-20\",\"variable\":\"rx_len\"}},{\"id\":\"b8\",\"type\":\"flow.if\",\"label\":\"本轮是否收到数据？\",\"x\":3180,\"y\":70,\"params\":{\"condition\":\"rx_len \\u003e 0\"}},{\"id\":\"b9\",\"type\":\"lora.read_signal\",\"label\":\"读取 RSSI / SNR\",\"x\":3440,\"y\":70,\"params\":{\"instance\":\"lora_ra_01sc\",\"module\":\"Ra-20\",\"rssi_var\":\"rssi\",\"snr_var\":\"snr\"}},{\"id\":\"b10\",\"type\":\"flow.if\",\"label\":\"收到主机 M:%d？\",\"x\":3180,\"y\":220,\"params\":{\"condition\":\"sscanf(lora_rx_msg, \\\"M:%d\\\", \\u0026ack_num) == 1\"},\"rotation\":2},{\"id\":\"b11\",\"type\":\"flow.add\",\"label\":\"收包计数 +1\",\"x\":2660,\"y\":370,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"rx_count\"}},{\"id\":\"b12\",\"type\":\"flow.if\",\"label\":\"当前还是主机？\",\"x\":2920,\"y\":820,\"params\":{\"condition\":\"is_master\"},\"rotation\":2},{\"id\":\"b13\",\"type\":\"flow.set\",\"label\":\"主机降级为从机\",\"x\":2920,\"y\":970,\"params\":{\"value\":\"false\",\"variable\":\"is_master\"}},{\"id\":\"b14\",\"type\":\"uart.send\",\"label\":\"打印收到主机计数\",\"x\":3180,\"y\":970,\"params\":{\"args\":\"ack_num, ack_num, rep_num\",\"data\":\"RX M:%d -\\u003e ACK:%d REP:%d\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b15\",\"type\":\"flow.delay\",\"label\":\"从机 10ms 转向延时\",\"x\":3180,\"y\":1120,\"params\":{\"ms\":\"10\"},\"rotation\":2},{\"id\":\"b17\",\"type\":\"uart.send\",\"label\":\"打印从机回复计数\",\"x\":3180,\"y\":1420,\"params\":{\"args\":\"rep_num\",\"data\":\"TX S:%d OK\\r\\n\",\"instance\":\"USART1\"},\"rotation\":2},{\"id\":\"b18\",\"type\":\"lora.start_receive\",\"label\":\"回复 PONG 后继续监听\",\"x\":2660,\"y\":1420,\"params\":{\"instance\":\"lora_ra_01sc\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-20\",\"timeout_ms\":\"1000\"},\"rotation\":2},{\"id\":\"b19\",\"type\":\"flow.if\",\"label\":\"收到从机 S:%d？\",\"x\":2920,\"y\":370,\"params\":{\"condition\":\"sscanf(lora_rx_msg, \\\"S:%d\\\", \\u0026ack_num) == 1\"}},{\"id\":\"b20\",\"type\":\"flow.add\",\"label\":\"PONG 收包计数 +1\",\"x\":3440,\"y\":520,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"rx_count\"},\"rotation\":2},{\"id\":\"b21\",\"type\":\"uart.send\",\"label\":\"打印收到从机计数\",\"x\":3440,\"y\":970,\"params\":{\"args\":\"ack_num, ack_num, rep_num\",\"data\":\"RX S:%d -\\u003e ACK:%d REP:%d\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b22\",\"type\":\"flow.if\",\"label\":\"主机收到 PONG 才能发下一帧\",\"x\":2920,\"y\":1120,\"params\":{\"condition\":\"is_master\"},\"rotation\":2},{\"id\":\"b23\",\"type\":\"flow.delay\",\"label\":\"主机 300ms 发送间隔\",\"x\":2920,\"y\":1270,\"params\":{\"ms\":\"1000\"}},{\"id\":\"b25\",\"type\":\"flow.add\",\"label\":\"PING 发送计数 +1（PONG 后）\",\"x\":2660,\"y\":1570,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"tx_count\"}},{\"id\":\"b26\",\"type\":\"uart.send\",\"label\":\"打印主机发送计数\",\"x\":2920,\"y\":1570,\"params\":{\"args\":\"rep_num\",\"data\":\"TX M:%d OK\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b27\",\"type\":\"lora.start_receive\",\"label\":\"发送 PING 后等待 PONG\",\"x\":3180,\"y\":1570,\"params\":{\"instance\":\"lora_ra_01sc\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-20\",\"timeout_ms\":\"1000\"}},{\"id\":\"b28\",\"type\":\"lora.start_receive\",\"label\":\"从机继续等待下一轮 PING\",\"x\":3180,\"y\":1270,\"params\":{\"instance\":\"lora_ra_01sc\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-20\",\"timeout_ms\":\"1000\"}},{\"id\":\"b29\",\"type\":\"uart.send\",\"label\":\"打印未知数据包\",\"x\":3180,\"y\":520,\"params\":{\"data\":\"RX unknown packet, ignored\\r\\n\",\"instance\":\"USART1\"},\"rotation\":2},{\"id\":\"b30\",\"type\":\"lora.start_receive\",\"label\":\"忽略后继续监听\",\"x\":2920,\"y\":670,\"params\":{\"instance\":\"lora_ra_01sc\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-20\",\"timeout_ms\":\"1000\"}},{\"id\":\"b31\",\"type\":\"flow.if\",\"label\":\"接收超时后主机才发 PING\",\"x\":3440,\"y\":220,\"params\":{\"condition\":\"is_master\"},\"rotation\":2},{\"id\":\"b32\",\"type\":\"flow.delay\",\"label\":\"主机超时后 300ms 节拍\",\"x\":2920,\"y\":220,\"params\":{\"ms\":\"1000\"},\"rotation\":2},{\"id\":\"b34\",\"type\":\"flow.add\",\"label\":\"PING 发送计数 +1（超时）\",\"x\":2660,\"y\":970,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"tx_count\"}},{\"id\":\"b35\",\"type\":\"uart.send\",\"label\":\"打印超时发送计数\",\"x\":3440,\"y\":1120,\"params\":{\"args\":\"rep_num, ack_num, rep_num\",\"data\":\"RX timeout -\\u003e TX M:%d (ACK:%d REP:%d)\\r\\n\",\"instance\":\"USART1\"},\"rotation\":2},{\"id\":\"b36\",\"type\":\"lora.start_receive\",\"label\":\"发送后开启下一轮接收\",\"x\":2660,\"y\":1120,\"params\":{\"instance\":\"lora_ra_01sc\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-20\",\"timeout_ms\":\"1000\"},\"rotation\":2},{\"id\":\"b37\",\"type\":\"lora.start_receive\",\"label\":\"从机接收超时后继续监听\",\"x\":2660,\"y\":220,\"params\":{\"instance\":\"lora_ra_01sc\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-20\",\"timeout_ms\":\"1000\"},\"rotation\":2},{\"id\":\"oled_init\",\"type\":\"oled.init\",\"label\":\"OLED Init (SW-I2C PB10/PB11)\",\"x\":320,\"y\":70,\"params\":{\"address\":\"0x3C\",\"bus\":\"I2C1\",\"driver\":\"SSD1306\",\"height\":\"64\",\"instance\":\"oled_a\",\"interface\":\"I2C\",\"mode\":\"跟随总线\",\"scl\":\"PB10\",\"sda\":\"PB11\",\"speed\":\"跟随总线\",\"width\":\"128\"}},{\"id\":\"oled_ascii\",\"type\":\"oled.font_ascii\",\"label\":\"Import Full ASCII Font\",\"x\":580,\"y\":70},{\"id\":\"oled_l1\",\"type\":\"oled.show\",\"label\":\"OLED L1 Role\",\"x\":840,\"y\":70,\"params\":{\"align\":\"居中\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"1\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"Slave\"}},{\"id\":\"oled_l2\",\"type\":\"oled.show\",\"label\":\"OLED L2 ACK\",\"x\":1100,\"y\":70,\"params\":{\"align\":\"居中\",\"args\":\"ack_num\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"2\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"ACK: %d\"}},{\"id\":\"oled_l3\",\"type\":\"oled.show\",\"label\":\"OLED L3 REP\",\"x\":1360,\"y\":70,\"params\":{\"align\":\"居中\",\"args\":\"rep_num\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"3\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"REP: %d\"}},{\"id\":\"rep_inc_s\",\"type\":\"flow.add\",\"label\":\"从机 REP +1\",\"x\":3440,\"y\":370,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"rep_num\"}},{\"id\":\"oled_s_l2\",\"type\":\"oled.show\",\"label\":\"刷新 OLED L2 ACK\",\"x\":2660,\"y\":520,\"params\":{\"align\":\"居中\",\"args\":\"ack_num\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"2\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"ACK: %d\"},\"rotation\":2},{\"id\":\"oled_s_l3\",\"type\":\"oled.show\",\"label\":\"刷新 OLED L3 REP\",\"x\":3440,\"y\":670,\"params\":{\"align\":\"居中\",\"args\":\"rep_num\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"3\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"REP: %d\"}},{\"id\":\"send_s\",\"type\":\"code.custom\",\"label\":\"从机回复 S:%d\",\"x\":2660,\"y\":1270,\"params\":{\"code\":\"{ static char tx_pkt[32]; snprintf(tx_pkt, sizeof(tx_pkt), \\\"S:%d\\\", rep_num); TileMCU_Ra_20_SendText(tx_pkt); }\"}},{\"id\":\"rep_inc_m\",\"type\":\"flow.add\",\"label\":\"主机 REP +1\",\"x\":2660,\"y\":670,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"rep_num\"}},{\"id\":\"oled_m_l2\",\"type\":\"oled.show\",\"label\":\"刷新 OLED L2 ACK\",\"x\":3440,\"y\":820,\"params\":{\"align\":\"居中\",\"args\":\"ack_num\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"2\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"ACK: %d\"},\"rotation\":2},{\"id\":\"oled_m_l3\",\"type\":\"oled.show\",\"label\":\"刷新 OLED L3 REP\",\"x\":2660,\"y\":820,\"params\":{\"align\":\"居中\",\"args\":\"rep_num\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"3\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"REP: %d\"},\"rotation\":2},{\"id\":\"send_m\",\"type\":\"code.custom\",\"label\":\"主机发送 M:%d\",\"x\":2920,\"y\":1420,\"params\":{\"code\":\"{ static char tx_pkt[32]; snprintf(tx_pkt, sizeof(tx_pkt), \\\"M:%d\\\", rep_num); TileMCU_Ra_20_SendText(tx_pkt); }\"},\"rotation\":2},{\"id\":\"rep_inc_to\",\"type\":\"flow.add\",\"label\":\"主机超时 REP +1\",\"x\":3180,\"y\":370,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"rep_num\"}},{\"id\":\"oled_to_l2\",\"type\":\"oled.show\",\"label\":\"刷新 OLED L2 ACK\",\"x\":2920,\"y\":520,\"params\":{\"align\":\"居中\",\"args\":\"ack_num\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"2\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"ACK: %d\"},\"rotation\":2},{\"id\":\"oled_to_l3\",\"type\":\"oled.show\",\"label\":\"刷新 OLED L3 REP\",\"x\":3180,\"y\":670,\"params\":{\"align\":\"居中\",\"args\":\"rep_num\",\"col\":\"0\",\"font\":\"16x16\",\"instance\":\"oled_a\",\"layout\":\"单行\",\"line\":\"3\",\"mode\":\"文本\",\"model\":\"通用\",\"text\":\"REP: %d\"}},{\"id\":\"send_to\",\"type\":\"code.custom\",\"label\":\"主机超时发送 M:%d\",\"x\":3180,\"y\":820,\"params\":{\"code\":\"{ static char tx_pkt[32]; snprintf(tx_pkt, sizeof(tx_pkt), \\\"M:%d\\\", rep_num); TileMCU_Ra_20_SendText(tx_pkt); }\"},\"rotation\":2}],\"edges\":[{\"id\":\"e2\",\"from\":\"b2\",\"fromPort\":\"out\",\"to\":\"b3\",\"toPort\":\"in\"},{\"id\":\"e3\",\"from\":\"b3\",\"fromPort\":\"out\",\"to\":\"b4\",\"toPort\":\"in\"},{\"id\":\"e4\",\"from\":\"b4\",\"fromPort\":\"out\",\"to\":\"b5\",\"toPort\":\"in\"},{\"id\":\"e5\",\"from\":\"b5\",\"fromPort\":\"out\",\"to\":\"b6\",\"toPort\":\"in\"},{\"id\":\"e6\",\"from\":\"b6\",\"fromPort\":\"body\",\"to\":\"b7\",\"toPort\":\"in\"},{\"id\":\"e7\",\"from\":\"b7\",\"fromPort\":\"out\",\"to\":\"b8\",\"toPort\":\"in\"},{\"id\":\"e8\",\"from\":\"b8\",\"fromPort\":\"true\",\"to\":\"b9\",\"toPort\":\"in\"},{\"id\":\"e9\",\"from\":\"b9\",\"fromPort\":\"out\",\"to\":\"b10\",\"toPort\":\"in\"},{\"id\":\"e10\",\"from\":\"b10\",\"fromPort\":\"true\",\"to\":\"b11\",\"toPort\":\"in\"},{\"id\":\"e12\",\"from\":\"b12\",\"fromPort\":\"true\",\"to\":\"b13\",\"toPort\":\"in\"},{\"id\":\"e13\",\"from\":\"b12\",\"fromPort\":\"next\",\"to\":\"b14\",\"toPort\":\"in\"},{\"id\":\"e14\",\"from\":\"b14\",\"fromPort\":\"out\",\"to\":\"b15\",\"toPort\":\"in\"},{\"id\":\"e17\",\"from\":\"b17\",\"fromPort\":\"out\",\"to\":\"b18\",\"toPort\":\"in\"},{\"id\":\"e18\",\"from\":\"b10\",\"fromPort\":\"false\",\"to\":\"b19\",\"toPort\":\"in\"},{\"id\":\"e19\",\"from\":\"b19\",\"fromPort\":\"true\",\"to\":\"b20\",\"toPort\":\"in\"},{\"id\":\"e21\",\"from\":\"b21\",\"fromPort\":\"out\",\"to\":\"b22\",\"toPort\":\"in\"},{\"id\":\"e22\",\"from\":\"b22\",\"fromPort\":\"true\",\"to\":\"b23\",\"toPort\":\"in\"},{\"id\":\"e25\",\"from\":\"b25\",\"fromPort\":\"out\",\"to\":\"b26\",\"toPort\":\"in\"},{\"id\":\"e26\",\"from\":\"b26\",\"fromPort\":\"out\",\"to\":\"b27\",\"toPort\":\"in\"},{\"id\":\"e27\",\"from\":\"b22\",\"fromPort\":\"false\",\"to\":\"b28\",\"toPort\":\"in\"},{\"id\":\"e28\",\"from\":\"b19\",\"fromPort\":\"false\",\"to\":\"b29\",\"toPort\":\"in\"},{\"id\":\"e29\",\"from\":\"b29\",\"fromPort\":\"out\",\"to\":\"b30\",\"toPort\":\"in\"},{\"id\":\"e30\",\"from\":\"b8\",\"fromPort\":\"false\",\"to\":\"b31\",\"toPort\":\"in\"},{\"id\":\"e31\",\"from\":\"b31\",\"fromPort\":\"true\",\"to\":\"b32\",\"toPort\":\"in\"},{\"id\":\"e34\",\"from\":\"b34\",\"fromPort\":\"out\",\"to\":\"b35\",\"toPort\":\"in\"},{\"id\":\"e35\",\"from\":\"b35\",\"fromPort\":\"out\",\"to\":\"b36\",\"toPort\":\"in\"},{\"id\":\"e36\",\"from\":\"b31\",\"fromPort\":\"false\",\"to\":\"b37\",\"toPort\":\"in\"},{\"id\":\"e15\",\"from\":\"b1\",\"fromPort\":\"out\",\"to\":\"oled_init\",\"toPort\":\"in\"},{\"id\":\"e16\",\"from\":\"oled_init\",\"fromPort\":\"out\",\"to\":\"oled_ascii\",\"toPort\":\"in\"},{\"id\":\"e23\",\"from\":\"oled_ascii\",\"fromPort\":\"out\",\"to\":\"oled_l1\",\"toPort\":\"in\"},{\"id\":\"e24\",\"from\":\"oled_l1\",\"fromPort\":\"out\",\"to\":\"oled_l2\",\"toPort\":\"in\"},{\"id\":\"e32\",\"from\":\"oled_l2\",\"fromPort\":\"out\",\"to\":\"oled_l3\",\"toPort\":\"in\"},{\"id\":\"e1\",\"from\":\"oled_l3\",\"fromPort\":\"out\",\"to\":\"b2\",\"toPort\":\"in\"},{\"id\":\"e33\",\"from\":\"b11\",\"fromPort\":\"out\",\"to\":\"rep_inc_s\",\"toPort\":\"in\"},{\"id\":\"e37\",\"from\":\"rep_inc_s\",\"fromPort\":\"out\",\"to\":\"oled_s_l2\",\"toPort\":\"in\"},{\"id\":\"e38\",\"from\":\"oled_s_l2\",\"fromPort\":\"out\",\"to\":\"oled_s_l3\",\"toPort\":\"in\"},{\"id\":\"e11\",\"from\":\"oled_s_l3\",\"fromPort\":\"out\",\"to\":\"b12\",\"toPort\":\"in\"},{\"id\":\"e39\",\"from\":\"b15\",\"fromPort\":\"out\",\"to\":\"send_s\",\"toPort\":\"in\"},{\"id\":\"e40\",\"from\":\"send_s\",\"fromPort\":\"out\",\"to\":\"b17\",\"toPort\":\"in\"},{\"id\":\"e41\",\"from\":\"b20\",\"fromPort\":\"out\",\"to\":\"rep_inc_m\",\"toPort\":\"in\"},{\"id\":\"e42\",\"from\":\"rep_inc_m\",\"fromPort\":\"out\",\"to\":\"oled_m_l2\",\"toPort\":\"in\"},{\"id\":\"e43\",\"from\":\"oled_m_l2\",\"fromPort\":\"out\",\"to\":\"oled_m_l3\",\"toPort\":\"in\"},{\"id\":\"e20\",\"from\":\"oled_m_l3\",\"fromPort\":\"out\",\"to\":\"b21\",\"toPort\":\"in\"},{\"id\":\"e44\",\"from\":\"b23\",\"fromPort\":\"out\",\"to\":\"send_m\",\"toPort\":\"in\"},{\"id\":\"e45\",\"from\":\"send_m\",\"fromPort\":\"out\",\"to\":\"b25\",\"toPort\":\"in\"},{\"id\":\"e46\",\"from\":\"b32\",\"fromPort\":\"out\",\"to\":\"rep_inc_to\",\"toPort\":\"in\"},{\"id\":\"e47\",\"from\":\"rep_inc_to\",\"fromPort\":\"out\",\"to\":\"oled_to_l2\",\"toPort\":\"in\"},{\"id\":\"e48\",\"from\":\"oled_to_l2\",\"fromPort\":\"out\",\"to\":\"oled_to_l3\",\"toPort\":\"in\"},{\"id\":\"e49\",\"from\":\"oled_to_l3\",\"fromPort\":\"out\",\"to\":\"send_to\",\"toPort\":\"in\"},{\"id\":\"e50\",\"from\":\"send_to\",\"fromPort\":\"out\",\"to\":\"b34\",\"toPort\":\"in\"}]}],\"businessCode\":\"/* 在这里编写文件作用域的业务代码（全局变量、辅助函数等）。 */\\n\",\"settings\":{\"targetPlatform\":\"keil\",\"toolchain\":\"armcc6\",\"cStandard\":\"c11\",\"optLevel\":\"-O0\",\"floatAbi\":\"soft\",\"defines\":[\"TILEMCU_GENERATED\"],\"includePaths\":[\"Core/Inc\",\"drivers\"],\"libraries\":[\"cmsis\"]},\"variables\":[{\"name\":\"is_master\",\"type\":\"bool\",\"init\":\"false\",\"comment\":\"1=主机主动发 PING；0=从机只应答 PONG\"},{\"name\":\"rx_len\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"最近一次无线接收长度\"},{\"name\":\"rssi\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"最近一次收包 RSSI (dBm)\"},{\"name\":\"snr\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"最近一次收包 SNR (dB)\"},{\"name\":\"tx_count\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"PING 发送计数\"},{\"name\":\"rx_count\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"收包计数\"},{\"name\":\"ack_num\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"Peer count received in packet (ACK)\"},{\"name\":\"rep_num\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"Local reply/send count (REP)\"}]}"
+        }
+      ],
+      "current": "h1",
+      "nextSeq": 2
+    }
+  }
+}
