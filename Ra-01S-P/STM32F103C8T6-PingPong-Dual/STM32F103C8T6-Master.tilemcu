@@ -1,0 +1,804 @@
+{
+  "format": "tilemcu-project",
+  "formatVersion": 1,
+  "app": "TileMCU",
+  "savedAt": "2026-12-26T03:13:27+08:00",
+  "project": {
+    "version": 1,
+    "name": "Ra-01S-P_Master",
+    "chip": "STM32F103C8T6",
+    "mainRoutine": "main",
+    "routines": [
+      {
+        "id": "main",
+        "name": "主程序",
+        "blocks": [
+          {
+            "id": "b1",
+            "type": "uart.init",
+            "label": "USART1 调试串口 115200",
+            "x": 60,
+            "y": 70,
+            "params": {
+              "baud": "115200",
+              "instance": "USART1",
+              "rx": "PA10",
+              "tx": "PA9"
+            }
+          },
+          {
+            "id": "b2",
+            "type": "module.init",
+            "label": "Ra-01S-P 初始化（SPI1）",
+            "x": 320,
+            "y": 70,
+            "params": {
+              "baud": "115200",
+              "busy": "PA0",
+              "ce": "PB2",
+              "cs": "PA4",
+              "instance": "lora_ra_01s_p",
+              "irq": "PB1",
+              "miso": "PA6",
+              "module": "Ra-01S-P",
+              "mosi": "PA7",
+              "rst_n": "PB14",
+              "rx": "PA10",
+              "sck": "PA5",
+              "spi": "SPI1",
+              "tx": "PA9",
+              "uart": "USART1"
+            }
+          },
+          {
+            "id": "b3",
+            "type": "lora.config",
+            "label": "LoRa 配置：470.5 MHz / BW 125 / SF 9 / CR 4/5 / 3 dBm",
+            "x": 580,
+            "y": 70,
+            "params": {
+              "bandwidth": "125",
+              "cr": "4/5",
+              "crc": "开启",
+              "frequency": "470.5",
+              "instance": "lora_ra_01s_p",
+              "module": "Ra-01S-P",
+              "power": "3",
+              "preamble": "8",
+              "sf": "9",
+              "sync": "0x12"
+            }
+          },
+          {
+            "id": "b4",
+            "type": "uart.send",
+            "label": "打印 PingPong 配置横幅",
+            "x": 840,
+            "y": 70,
+            "params": {
+              "data": "=== TileMCU Ra-01S-P PingPong-Dual [Master] | SX1268 | 470.5 MHz BW125 SF9 CR4/5 3dBm ===\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b5",
+            "type": "lora.start_receive",
+            "label": "上电进入首轮接收窗口",
+            "x": 1100,
+            "y": 70,
+            "params": {
+              "instance": "lora_ra_01s_p",
+              "mode": "单次接收(超时)",
+              "module": "Ra-01S-P",
+              "timeout_ms": "1000"
+            }
+          },
+          {
+            "id": "b6",
+            "type": "flow.loop",
+            "label": "PingPong 主循环",
+            "x": 1360,
+            "y": 70,
+            "params": {
+              "condition": "1"
+            }
+          },
+          {
+            "id": "b7",
+            "type": "module.recv",
+            "label": "接收数据到 rx_len / lora_rx_msg",
+            "x": 1620,
+            "y": 70,
+            "params": {
+              "data_var": "lora_rx_msg",
+              "instance": "lora_ra_01s_p",
+              "module": "Ra-01S-P",
+              "variable": "rx_len"
+            }
+          },
+          {
+            "id": "b8",
+            "type": "flow.if",
+            "label": "本轮是否收到数据？",
+            "x": 1880,
+            "y": 70,
+            "params": {
+              "condition": "rx_len \u003e 0"
+            }
+          },
+          {
+            "id": "b9",
+            "type": "lora.read_signal",
+            "label": "读取 RSSI / SNR",
+            "x": 2140,
+            "y": 70,
+            "params": {
+              "instance": "lora_ra_01s_p",
+              "module": "Ra-01S-P",
+              "rssi_var": "rssi",
+              "snr_var": "snr"
+            }
+          },
+          {
+            "id": "b10",
+            "type": "flow.if",
+            "label": "收到 PING？",
+            "x": 1880,
+            "y": 220,
+            "params": {
+              "condition": "strcmp(lora_rx_msg, \"PING\") == 0"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b11",
+            "type": "flow.add",
+            "label": "收包计数 +1",
+            "x": 1360,
+            "y": 370,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "rx_count"
+            }
+          },
+          {
+            "id": "b12",
+            "type": "flow.if",
+            "label": "当前还是主机？",
+            "x": 2140,
+            "y": 370,
+            "params": {
+              "condition": "is_master"
+            }
+          },
+          {
+            "id": "b13",
+            "type": "flow.set",
+            "label": "主机降级为从机",
+            "x": 1360,
+            "y": 520,
+            "params": {
+              "value": "false",
+              "variable": "is_master"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b14",
+            "type": "uart.send",
+            "label": "打印收到 PING",
+            "x": 1360,
+            "y": 670,
+            "params": {
+              "data": "RX PING -\u003e reply PONG\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b15",
+            "type": "flow.delay",
+            "label": "从机 10ms 转向延时",
+            "x": 2140,
+            "y": 820,
+            "params": {
+              "ms": "10"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b16",
+            "type": "module.send",
+            "label": "从机回复 PONG",
+            "x": 1360,
+            "y": 820,
+            "params": {
+              "data": "PONG",
+              "instance": "lora_ra_01s_p",
+              "module": "Ra-01S-P"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b17",
+            "type": "uart.send",
+            "label": "打印已发送 PONG",
+            "x": 1880,
+            "y": 970,
+            "params": {
+              "data": "TX PONG OK\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b18",
+            "type": "lora.start_receive",
+            "label": "回复 PONG 后继续监听",
+            "x": 2140,
+            "y": 1120,
+            "params": {
+              "instance": "lora_ra_01s_p",
+              "mode": "单次接收(超时)",
+              "module": "Ra-01S-P",
+              "timeout_ms": "1000"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b19",
+            "type": "flow.if",
+            "label": "收到 PONG？",
+            "x": 1620,
+            "y": 370,
+            "params": {
+              "condition": "strcmp(lora_rx_msg, \"PONG\") == 0"
+            }
+          },
+          {
+            "id": "b20",
+            "type": "flow.add",
+            "label": "PONG 收包计数 +1",
+            "x": 2140,
+            "y": 520,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "rx_count"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b21",
+            "type": "uart.send",
+            "label": "打印收到 PONG",
+            "x": 1620,
+            "y": 670,
+            "params": {
+              "data": "RX PONG OK\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b22",
+            "type": "flow.if",
+            "label": "主机收到 PONG 才能发下一帧",
+            "x": 1880,
+            "y": 820,
+            "params": {
+              "condition": "is_master"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b23",
+            "type": "flow.delay",
+            "label": "主机 300ms 发送间隔",
+            "x": 1360,
+            "y": 970,
+            "params": {
+              "ms": "300"
+            }
+          },
+          {
+            "id": "b24",
+            "type": "module.send",
+            "label": "主机发送 PING（PONG 后）",
+            "x": 2140,
+            "y": 970,
+            "params": {
+              "data": "PING",
+              "instance": "lora_ra_01s_p",
+              "module": "Ra-01S-P"
+            }
+          },
+          {
+            "id": "b25",
+            "type": "flow.add",
+            "label": "PING 发送计数 +1（PONG 后）",
+            "x": 1880,
+            "y": 1120,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "tx_count"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b26",
+            "type": "uart.send",
+            "label": "打印已发送 PING",
+            "x": 1620,
+            "y": 1120,
+            "params": {
+              "data": "TX PING OK\r\n",
+              "instance": "USART1"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b27",
+            "type": "lora.start_receive",
+            "label": "发送 PING 后等待 PONG",
+            "x": 1360,
+            "y": 1120,
+            "params": {
+              "instance": "lora_ra_01s_p",
+              "mode": "单次接收(超时)",
+              "module": "Ra-01S-P",
+              "timeout_ms": "1000"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b28",
+            "type": "lora.start_receive",
+            "label": "从机继续等待下一轮 PING",
+            "x": 1620,
+            "y": 970,
+            "params": {
+              "instance": "lora_ra_01s_p",
+              "mode": "单次接收(超时)",
+              "module": "Ra-01S-P",
+              "timeout_ms": "1000"
+            }
+          },
+          {
+            "id": "b29",
+            "type": "uart.send",
+            "label": "打印未知数据包",
+            "x": 1880,
+            "y": 520,
+            "params": {
+              "data": "RX unknown packet, ignored\r\n",
+              "instance": "USART1"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b30",
+            "type": "lora.start_receive",
+            "label": "忽略后继续监听",
+            "x": 1880,
+            "y": 670,
+            "params": {
+              "instance": "lora_ra_01s_p",
+              "mode": "单次接收(超时)",
+              "module": "Ra-01S-P",
+              "timeout_ms": "1000"
+            }
+          },
+          {
+            "id": "b31",
+            "type": "flow.if",
+            "label": "接收超时后主机才发 PING",
+            "x": 2140,
+            "y": 220,
+            "params": {
+              "condition": "is_master"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b32",
+            "type": "flow.delay",
+            "label": "主机超时后 300ms 节拍",
+            "x": 1620,
+            "y": 220,
+            "params": {
+              "ms": "300"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b33",
+            "type": "module.send",
+            "label": "主机发送 PING（超时触发）",
+            "x": 1880,
+            "y": 370,
+            "params": {
+              "data": "PING",
+              "instance": "lora_ra_01s_p",
+              "module": "Ra-01S-P"
+            }
+          },
+          {
+            "id": "b34",
+            "type": "flow.add",
+            "label": "PING 发送计数 +1（超时）",
+            "x": 1620,
+            "y": 520,
+            "params": {
+              "op": "+=",
+              "value": "1",
+              "variable": "tx_count"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b35",
+            "type": "uart.send",
+            "label": "打印超时后发送 PING",
+            "x": 2140,
+            "y": 670,
+            "params": {
+              "data": "RX timeout -\u003e TX PING\r\n",
+              "instance": "USART1"
+            }
+          },
+          {
+            "id": "b36",
+            "type": "lora.start_receive",
+            "label": "发送后开启下一轮接收",
+            "x": 1620,
+            "y": 820,
+            "params": {
+              "instance": "lora_ra_01s_p",
+              "mode": "单次接收(超时)",
+              "module": "Ra-01S-P",
+              "timeout_ms": "1000"
+            },
+            "rotation": 2
+          },
+          {
+            "id": "b37",
+            "type": "lora.start_receive",
+            "label": "从机接收超时后继续监听",
+            "x": 1360,
+            "y": 220,
+            "params": {
+              "instance": "lora_ra_01s_p",
+              "mode": "单次接收(超时)",
+              "module": "Ra-01S-P",
+              "timeout_ms": "1000"
+            },
+            "rotation": 2
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1",
+            "from": "b1",
+            "fromPort": "out",
+            "to": "b2",
+            "toPort": "in"
+          },
+          {
+            "id": "e2",
+            "from": "b2",
+            "fromPort": "out",
+            "to": "b3",
+            "toPort": "in"
+          },
+          {
+            "id": "e3",
+            "from": "b3",
+            "fromPort": "out",
+            "to": "b4",
+            "toPort": "in"
+          },
+          {
+            "id": "e4",
+            "from": "b4",
+            "fromPort": "out",
+            "to": "b5",
+            "toPort": "in"
+          },
+          {
+            "id": "e5",
+            "from": "b5",
+            "fromPort": "out",
+            "to": "b6",
+            "toPort": "in"
+          },
+          {
+            "id": "e6",
+            "from": "b6",
+            "fromPort": "body",
+            "to": "b7",
+            "toPort": "in"
+          },
+          {
+            "id": "e7",
+            "from": "b7",
+            "fromPort": "out",
+            "to": "b8",
+            "toPort": "in"
+          },
+          {
+            "id": "e8",
+            "from": "b8",
+            "fromPort": "true",
+            "to": "b9",
+            "toPort": "in"
+          },
+          {
+            "id": "e9",
+            "from": "b9",
+            "fromPort": "out",
+            "to": "b10",
+            "toPort": "in"
+          },
+          {
+            "id": "e10",
+            "from": "b10",
+            "fromPort": "true",
+            "to": "b11",
+            "toPort": "in"
+          },
+          {
+            "id": "e11",
+            "from": "b11",
+            "fromPort": "out",
+            "to": "b12",
+            "toPort": "in"
+          },
+          {
+            "id": "e12",
+            "from": "b12",
+            "fromPort": "true",
+            "to": "b13",
+            "toPort": "in"
+          },
+          {
+            "id": "e13",
+            "from": "b12",
+            "fromPort": "next",
+            "to": "b14",
+            "toPort": "in"
+          },
+          {
+            "id": "e14",
+            "from": "b14",
+            "fromPort": "out",
+            "to": "b15",
+            "toPort": "in"
+          },
+          {
+            "id": "e15",
+            "from": "b15",
+            "fromPort": "out",
+            "to": "b16",
+            "toPort": "in"
+          },
+          {
+            "id": "e16",
+            "from": "b16",
+            "fromPort": "out",
+            "to": "b17",
+            "toPort": "in"
+          },
+          {
+            "id": "e17",
+            "from": "b17",
+            "fromPort": "out",
+            "to": "b18",
+            "toPort": "in"
+          },
+          {
+            "id": "e18",
+            "from": "b10",
+            "fromPort": "false",
+            "to": "b19",
+            "toPort": "in"
+          },
+          {
+            "id": "e19",
+            "from": "b19",
+            "fromPort": "true",
+            "to": "b20",
+            "toPort": "in"
+          },
+          {
+            "id": "e20",
+            "from": "b20",
+            "fromPort": "out",
+            "to": "b21",
+            "toPort": "in"
+          },
+          {
+            "id": "e21",
+            "from": "b21",
+            "fromPort": "out",
+            "to": "b22",
+            "toPort": "in"
+          },
+          {
+            "id": "e22",
+            "from": "b22",
+            "fromPort": "true",
+            "to": "b23",
+            "toPort": "in"
+          },
+          {
+            "id": "e23",
+            "from": "b23",
+            "fromPort": "out",
+            "to": "b24",
+            "toPort": "in"
+          },
+          {
+            "id": "e24",
+            "from": "b24",
+            "fromPort": "out",
+            "to": "b25",
+            "toPort": "in"
+          },
+          {
+            "id": "e25",
+            "from": "b25",
+            "fromPort": "out",
+            "to": "b26",
+            "toPort": "in"
+          },
+          {
+            "id": "e26",
+            "from": "b26",
+            "fromPort": "out",
+            "to": "b27",
+            "toPort": "in"
+          },
+          {
+            "id": "e27",
+            "from": "b22",
+            "fromPort": "false",
+            "to": "b28",
+            "toPort": "in"
+          },
+          {
+            "id": "e28",
+            "from": "b19",
+            "fromPort": "false",
+            "to": "b29",
+            "toPort": "in"
+          },
+          {
+            "id": "e29",
+            "from": "b29",
+            "fromPort": "out",
+            "to": "b30",
+            "toPort": "in"
+          },
+          {
+            "id": "e30",
+            "from": "b8",
+            "fromPort": "false",
+            "to": "b31",
+            "toPort": "in"
+          },
+          {
+            "id": "e31",
+            "from": "b31",
+            "fromPort": "true",
+            "to": "b32",
+            "toPort": "in"
+          },
+          {
+            "id": "e32",
+            "from": "b32",
+            "fromPort": "out",
+            "to": "b33",
+            "toPort": "in"
+          },
+          {
+            "id": "e33",
+            "from": "b33",
+            "fromPort": "out",
+            "to": "b34",
+            "toPort": "in"
+          },
+          {
+            "id": "e34",
+            "from": "b34",
+            "fromPort": "out",
+            "to": "b35",
+            "toPort": "in"
+          },
+          {
+            "id": "e35",
+            "from": "b35",
+            "fromPort": "out",
+            "to": "b36",
+            "toPort": "in"
+          },
+          {
+            "id": "e36",
+            "from": "b31",
+            "fromPort": "false",
+            "to": "b37",
+            "toPort": "in"
+          }
+        ]
+      }
+    ],
+    "businessCode": "/* 在这里编写文件作用域的业务代码（全局变量、辅助函数等）。 */\n",
+    "settings": {
+      "targetPlatform": "keil",
+      "toolchain": "armcc6",
+      "cStandard": "c11",
+      "optLevel": "-O0",
+      "floatAbi": "soft",
+      "defines": [
+        "TILEMCU_GENERATED"
+      ],
+      "includePaths": [
+        "Core/Inc",
+        "drivers"
+      ],
+      "libraries": [
+        "cmsis"
+      ]
+    },
+    "variables": [
+      {
+        "name": "is_master",
+        "type": "bool",
+        "init": "true",
+        "comment": "1=主机主动发 PING；0=从机只应答 PONG"
+      },
+      {
+        "name": "rx_len",
+        "type": "int",
+        "init": "0",
+        "comment": "最近一次无线接收长度"
+      },
+      {
+        "name": "rssi",
+        "type": "int",
+        "init": "0",
+        "comment": "最近一次收包 RSSI (dBm)"
+      },
+      {
+        "name": "snr",
+        "type": "int",
+        "init": "0",
+        "comment": "最近一次收包 SNR (dB)"
+      },
+      {
+        "name": "tx_count",
+        "type": "int",
+        "init": "0",
+        "comment": "PING 发送计数"
+      },
+      {
+        "name": "rx_count",
+        "type": "int",
+        "init": "0",
+        "comment": "收包计数"
+      }
+    ],
+    "history": {
+      "nodes": [
+        {
+          "id": "h1",
+          "kind": "init",
+          "label": "初始状态",
+          "at": "10:19:40",
+          "snapshot": "{\"version\":1,\"name\":\"Ra-01S-P_Master\",\"chip\":\"STM32F103C8T6\",\"mainRoutine\":\"main\",\"routines\":[{\"id\":\"main\",\"name\":\"主程序\",\"blocks\":[{\"id\":\"b1\",\"type\":\"uart.init\",\"label\":\"USART1 调试串口 115200\",\"x\":60,\"y\":70,\"params\":{\"baud\":\"115200\",\"instance\":\"USART1\",\"rx\":\"PA10\",\"tx\":\"PA9\"}},{\"id\":\"b2\",\"type\":\"module.init\",\"label\":\"Ra-01S-P 初始化（SPI1）\",\"x\":320,\"y\":70,\"params\":{\"baud\":\"115200\",\"busy\":\"PA0\",\"ce\":\"PB2\",\"cs\":\"PA4\",\"instance\":\"lora_ra_01s_p\",\"irq\":\"PB1\",\"miso\":\"PA6\",\"module\":\"Ra-01S-P\",\"mosi\":\"PA7\",\"rst_n\":\"PB14\",\"rx\":\"PA10\",\"sck\":\"PA5\",\"spi\":\"SPI1\",\"tx\":\"PA9\",\"uart\":\"USART1\"}},{\"id\":\"b3\",\"type\":\"lora.config\",\"label\":\"LoRa 配置：470.5 MHz / BW 125 / SF 9 / CR 4/5 / 3 dBm\",\"x\":580,\"y\":70,\"params\":{\"bandwidth\":\"125\",\"cr\":\"4/5\",\"crc\":\"开启\",\"frequency\":\"470.5\",\"instance\":\"lora_ra_01s_p\",\"module\":\"Ra-01S-P\",\"power\":\"3\",\"preamble\":\"8\",\"sf\":\"9\",\"sync\":\"0x12\"}},{\"id\":\"b4\",\"type\":\"uart.send\",\"label\":\"打印 PingPong 配置横幅\",\"x\":840,\"y\":70,\"params\":{\"data\":\"=== TileMCU Ra-01S-P PingPong-Dual [Master] | SX1268 | 470.5 MHz BW125 SF9 CR4/5 3dBm ===\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b5\",\"type\":\"lora.start_receive\",\"label\":\"上电进入首轮接收窗口\",\"x\":1100,\"y\":70,\"params\":{\"instance\":\"lora_ra_01s_p\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-01S-P\",\"timeout_ms\":\"1000\"}},{\"id\":\"b6\",\"type\":\"flow.loop\",\"label\":\"PingPong 主循环\",\"x\":1360,\"y\":70,\"params\":{\"condition\":\"1\"}},{\"id\":\"b7\",\"type\":\"module.recv\",\"label\":\"接收数据到 rx_len / lora_rx_msg\",\"x\":1620,\"y\":70,\"params\":{\"data_var\":\"lora_rx_msg\",\"instance\":\"lora_ra_01s_p\",\"module\":\"Ra-01S-P\",\"variable\":\"rx_len\"}},{\"id\":\"b8\",\"type\":\"flow.if\",\"label\":\"本轮是否收到数据？\",\"x\":1880,\"y\":70,\"params\":{\"condition\":\"rx_len \\u003e 0\"}},{\"id\":\"b9\",\"type\":\"lora.read_signal\",\"label\":\"读取 RSSI / SNR\",\"x\":2140,\"y\":70,\"params\":{\"instance\":\"lora_ra_01s_p\",\"module\":\"Ra-01S-P\",\"rssi_var\":\"rssi\",\"snr_var\":\"snr\"}},{\"id\":\"b10\",\"type\":\"flow.if\",\"label\":\"收到 PING？\",\"x\":1880,\"y\":220,\"params\":{\"condition\":\"strcmp(lora_rx_msg, \\\"PING\\\") == 0\"},\"rotation\":2},{\"id\":\"b11\",\"type\":\"flow.add\",\"label\":\"收包计数 +1\",\"x\":1360,\"y\":370,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"rx_count\"}},{\"id\":\"b12\",\"type\":\"flow.if\",\"label\":\"当前还是主机？\",\"x\":2140,\"y\":370,\"params\":{\"condition\":\"is_master\"}},{\"id\":\"b13\",\"type\":\"flow.set\",\"label\":\"主机降级为从机\",\"x\":1360,\"y\":520,\"params\":{\"value\":\"false\",\"variable\":\"is_master\"},\"rotation\":2},{\"id\":\"b14\",\"type\":\"uart.send\",\"label\":\"打印收到 PING\",\"x\":1360,\"y\":670,\"params\":{\"data\":\"RX PING -\\u003e reply PONG\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b15\",\"type\":\"flow.delay\",\"label\":\"从机 10ms 转向延时\",\"x\":2140,\"y\":820,\"params\":{\"ms\":\"10\"},\"rotation\":2},{\"id\":\"b16\",\"type\":\"module.send\",\"label\":\"从机回复 PONG\",\"x\":1360,\"y\":820,\"params\":{\"data\":\"PONG\",\"instance\":\"lora_ra_01s_p\",\"module\":\"Ra-01S-P\"},\"rotation\":2},{\"id\":\"b17\",\"type\":\"uart.send\",\"label\":\"打印已发送 PONG\",\"x\":1880,\"y\":970,\"params\":{\"data\":\"TX PONG OK\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b18\",\"type\":\"lora.start_receive\",\"label\":\"回复 PONG 后继续监听\",\"x\":2140,\"y\":1120,\"params\":{\"instance\":\"lora_ra_01s_p\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-01S-P\",\"timeout_ms\":\"1000\"},\"rotation\":2},{\"id\":\"b19\",\"type\":\"flow.if\",\"label\":\"收到 PONG？\",\"x\":1620,\"y\":370,\"params\":{\"condition\":\"strcmp(lora_rx_msg, \\\"PONG\\\") == 0\"}},{\"id\":\"b20\",\"type\":\"flow.add\",\"label\":\"PONG 收包计数 +1\",\"x\":2140,\"y\":520,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"rx_count\"},\"rotation\":2},{\"id\":\"b21\",\"type\":\"uart.send\",\"label\":\"打印收到 PONG\",\"x\":1620,\"y\":670,\"params\":{\"data\":\"RX PONG OK\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b22\",\"type\":\"flow.if\",\"label\":\"主机收到 PONG 才能发下一帧\",\"x\":1880,\"y\":820,\"params\":{\"condition\":\"is_master\"},\"rotation\":2},{\"id\":\"b23\",\"type\":\"flow.delay\",\"label\":\"主机 300ms 发送间隔\",\"x\":1360,\"y\":970,\"params\":{\"ms\":\"300\"}},{\"id\":\"b24\",\"type\":\"module.send\",\"label\":\"主机发送 PING（PONG 后）\",\"x\":2140,\"y\":970,\"params\":{\"data\":\"PING\",\"instance\":\"lora_ra_01s_p\",\"module\":\"Ra-01S-P\"}},{\"id\":\"b25\",\"type\":\"flow.add\",\"label\":\"PING 发送计数 +1（PONG 后）\",\"x\":1880,\"y\":1120,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"tx_count\"},\"rotation\":2},{\"id\":\"b26\",\"type\":\"uart.send\",\"label\":\"打印已发送 PING\",\"x\":1620,\"y\":1120,\"params\":{\"data\":\"TX PING OK\\r\\n\",\"instance\":\"USART1\"},\"rotation\":2},{\"id\":\"b27\",\"type\":\"lora.start_receive\",\"label\":\"发送 PING 后等待 PONG\",\"x\":1360,\"y\":1120,\"params\":{\"instance\":\"lora_ra_01s_p\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-01S-P\",\"timeout_ms\":\"1000\"},\"rotation\":2},{\"id\":\"b28\",\"type\":\"lora.start_receive\",\"label\":\"从机继续等待下一轮 PING\",\"x\":1620,\"y\":970,\"params\":{\"instance\":\"lora_ra_01s_p\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-01S-P\",\"timeout_ms\":\"1000\"}},{\"id\":\"b29\",\"type\":\"uart.send\",\"label\":\"打印未知数据包\",\"x\":1880,\"y\":520,\"params\":{\"data\":\"RX unknown packet, ignored\\r\\n\",\"instance\":\"USART1\"},\"rotation\":2},{\"id\":\"b30\",\"type\":\"lora.start_receive\",\"label\":\"忽略后继续监听\",\"x\":1880,\"y\":670,\"params\":{\"instance\":\"lora_ra_01s_p\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-01S-P\",\"timeout_ms\":\"1000\"}},{\"id\":\"b31\",\"type\":\"flow.if\",\"label\":\"接收超时后主机才发 PING\",\"x\":2140,\"y\":220,\"params\":{\"condition\":\"is_master\"},\"rotation\":2},{\"id\":\"b32\",\"type\":\"flow.delay\",\"label\":\"主机超时后 300ms 节拍\",\"x\":1620,\"y\":220,\"params\":{\"ms\":\"300\"},\"rotation\":2},{\"id\":\"b33\",\"type\":\"module.send\",\"label\":\"主机发送 PING（超时触发）\",\"x\":1880,\"y\":370,\"params\":{\"data\":\"PING\",\"instance\":\"lora_ra_01s_p\",\"module\":\"Ra-01S-P\"}},{\"id\":\"b34\",\"type\":\"flow.add\",\"label\":\"PING 发送计数 +1（超时）\",\"x\":1620,\"y\":520,\"params\":{\"op\":\"+=\",\"value\":\"1\",\"variable\":\"tx_count\"},\"rotation\":2},{\"id\":\"b35\",\"type\":\"uart.send\",\"label\":\"打印超时后发送 PING\",\"x\":2140,\"y\":670,\"params\":{\"data\":\"RX timeout -\\u003e TX PING\\r\\n\",\"instance\":\"USART1\"}},{\"id\":\"b36\",\"type\":\"lora.start_receive\",\"label\":\"发送后开启下一轮接收\",\"x\":1620,\"y\":820,\"params\":{\"instance\":\"lora_ra_01s_p\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-01S-P\",\"timeout_ms\":\"1000\"},\"rotation\":2},{\"id\":\"b37\",\"type\":\"lora.start_receive\",\"label\":\"从机接收超时后继续监听\",\"x\":1360,\"y\":220,\"params\":{\"instance\":\"lora_ra_01s_p\",\"mode\":\"单次接收(超时)\",\"module\":\"Ra-01S-P\",\"timeout_ms\":\"1000\"},\"rotation\":2}],\"edges\":[{\"id\":\"e1\",\"from\":\"b1\",\"fromPort\":\"out\",\"to\":\"b2\",\"toPort\":\"in\"},{\"id\":\"e2\",\"from\":\"b2\",\"fromPort\":\"out\",\"to\":\"b3\",\"toPort\":\"in\"},{\"id\":\"e3\",\"from\":\"b3\",\"fromPort\":\"out\",\"to\":\"b4\",\"toPort\":\"in\"},{\"id\":\"e4\",\"from\":\"b4\",\"fromPort\":\"out\",\"to\":\"b5\",\"toPort\":\"in\"},{\"id\":\"e5\",\"from\":\"b5\",\"fromPort\":\"out\",\"to\":\"b6\",\"toPort\":\"in\"},{\"id\":\"e6\",\"from\":\"b6\",\"fromPort\":\"body\",\"to\":\"b7\",\"toPort\":\"in\"},{\"id\":\"e7\",\"from\":\"b7\",\"fromPort\":\"out\",\"to\":\"b8\",\"toPort\":\"in\"},{\"id\":\"e8\",\"from\":\"b8\",\"fromPort\":\"true\",\"to\":\"b9\",\"toPort\":\"in\"},{\"id\":\"e9\",\"from\":\"b9\",\"fromPort\":\"out\",\"to\":\"b10\",\"toPort\":\"in\"},{\"id\":\"e10\",\"from\":\"b10\",\"fromPort\":\"true\",\"to\":\"b11\",\"toPort\":\"in\"},{\"id\":\"e11\",\"from\":\"b11\",\"fromPort\":\"out\",\"to\":\"b12\",\"toPort\":\"in\"},{\"id\":\"e12\",\"from\":\"b12\",\"fromPort\":\"true\",\"to\":\"b13\",\"toPort\":\"in\"},{\"id\":\"e13\",\"from\":\"b12\",\"fromPort\":\"next\",\"to\":\"b14\",\"toPort\":\"in\"},{\"id\":\"e14\",\"from\":\"b14\",\"fromPort\":\"out\",\"to\":\"b15\",\"toPort\":\"in\"},{\"id\":\"e15\",\"from\":\"b15\",\"fromPort\":\"out\",\"to\":\"b16\",\"toPort\":\"in\"},{\"id\":\"e16\",\"from\":\"b16\",\"fromPort\":\"out\",\"to\":\"b17\",\"toPort\":\"in\"},{\"id\":\"e17\",\"from\":\"b17\",\"fromPort\":\"out\",\"to\":\"b18\",\"toPort\":\"in\"},{\"id\":\"e18\",\"from\":\"b10\",\"fromPort\":\"false\",\"to\":\"b19\",\"toPort\":\"in\"},{\"id\":\"e19\",\"from\":\"b19\",\"fromPort\":\"true\",\"to\":\"b20\",\"toPort\":\"in\"},{\"id\":\"e20\",\"from\":\"b20\",\"fromPort\":\"out\",\"to\":\"b21\",\"toPort\":\"in\"},{\"id\":\"e21\",\"from\":\"b21\",\"fromPort\":\"out\",\"to\":\"b22\",\"toPort\":\"in\"},{\"id\":\"e22\",\"from\":\"b22\",\"fromPort\":\"true\",\"to\":\"b23\",\"toPort\":\"in\"},{\"id\":\"e23\",\"from\":\"b23\",\"fromPort\":\"out\",\"to\":\"b24\",\"toPort\":\"in\"},{\"id\":\"e24\",\"from\":\"b24\",\"fromPort\":\"out\",\"to\":\"b25\",\"toPort\":\"in\"},{\"id\":\"e25\",\"from\":\"b25\",\"fromPort\":\"out\",\"to\":\"b26\",\"toPort\":\"in\"},{\"id\":\"e26\",\"from\":\"b26\",\"fromPort\":\"out\",\"to\":\"b27\",\"toPort\":\"in\"},{\"id\":\"e27\",\"from\":\"b22\",\"fromPort\":\"false\",\"to\":\"b28\",\"toPort\":\"in\"},{\"id\":\"e28\",\"from\":\"b19\",\"fromPort\":\"false\",\"to\":\"b29\",\"toPort\":\"in\"},{\"id\":\"e29\",\"from\":\"b29\",\"fromPort\":\"out\",\"to\":\"b30\",\"toPort\":\"in\"},{\"id\":\"e30\",\"from\":\"b8\",\"fromPort\":\"false\",\"to\":\"b31\",\"toPort\":\"in\"},{\"id\":\"e31\",\"from\":\"b31\",\"fromPort\":\"true\",\"to\":\"b32\",\"toPort\":\"in\"},{\"id\":\"e32\",\"from\":\"b32\",\"fromPort\":\"out\",\"to\":\"b33\",\"toPort\":\"in\"},{\"id\":\"e33\",\"from\":\"b33\",\"fromPort\":\"out\",\"to\":\"b34\",\"toPort\":\"in\"},{\"id\":\"e34\",\"from\":\"b34\",\"fromPort\":\"out\",\"to\":\"b35\",\"toPort\":\"in\"},{\"id\":\"e35\",\"from\":\"b35\",\"fromPort\":\"out\",\"to\":\"b36\",\"toPort\":\"in\"},{\"id\":\"e36\",\"from\":\"b31\",\"fromPort\":\"false\",\"to\":\"b37\",\"toPort\":\"in\"}]}],\"businessCode\":\"/* 在这里编写文件作用域的业务代码（全局变量、辅助函数等）。 */\\n\",\"settings\":{\"targetPlatform\":\"keil\",\"toolchain\":\"armcc6\",\"cStandard\":\"c11\",\"optLevel\":\"-O0\",\"floatAbi\":\"soft\",\"defines\":[\"TILEMCU_GENERATED\"],\"includePaths\":[\"Core/Inc\",\"drivers\"],\"libraries\":[\"cmsis\"]},\"variables\":[{\"name\":\"is_master\",\"type\":\"bool\",\"init\":\"true\",\"comment\":\"1=主机主动发 PING；0=从机只应答 PONG\"},{\"name\":\"rx_len\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"最近一次无线接收长度\"},{\"name\":\"rssi\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"最近一次收包 RSSI (dBm)\"},{\"name\":\"snr\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"最近一次收包 SNR (dB)\"},{\"name\":\"tx_count\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"PING 发送计数\"},{\"name\":\"rx_count\",\"type\":\"int\",\"init\":\"0\",\"comment\":\"收包计数\"}]}"
+        }
+      ],
+      "current": "h1",
+      "nextSeq": 2
+    }
+  }
+}
