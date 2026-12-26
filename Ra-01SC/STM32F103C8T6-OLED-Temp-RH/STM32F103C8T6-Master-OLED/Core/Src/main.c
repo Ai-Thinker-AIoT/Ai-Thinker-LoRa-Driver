@@ -73,7 +73,7 @@ int main(void)
                     rx_count += 1;
                     {
                         char fmt_buf[192];
-                        snprintf(fmt_buf, sizeof(fmt_buf), "RX Temp: %d C, RH: %d %%\\r\\n", temp, humi);
+                        snprintf(fmt_buf, sizeof(fmt_buf), "RX Temp: %d C, RH: %d %%\r\n", temp, humi);
                         bsp_uart_send("USART1", fmt_buf);
                     }
                     oled_instance_select(0);

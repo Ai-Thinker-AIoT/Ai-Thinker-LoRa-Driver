@@ -69,6 +69,23 @@ static void TileMCU_Ra_11H_Init(const char *spi, const char *cs, const char *irq
     TileMCU_Ra_11H_WaitBusy();
 }
 
+#ifndef BSP_LORA_RX_GRACE_MS_DEFAULT
+#define BSP_LORA_RX_GRACE_MS_DEFAULT 500
+#endif
+static int TileMCU_Ra_11H_g_rx_grace = BSP_LORA_RX_GRACE_MS_DEFAULT;
+static int TileMCU_Ra_11H_g_rx_continuous = 0;
+static inline void TileMCU_Ra_11H_LoraSetRxGraceMs(int grace_ms)
+{
+    if (grace_ms < 0) grace_ms = 0;
+    if (grace_ms > 10000) grace_ms = 10000;
+    TileMCU_Ra_11H_g_rx_grace = grace_ms;
+}
+static inline void TileMCU_Ra_11H_LoraSetRxWaitMs(int wait_ms)
+{
+    if (wait_ms < 0) wait_ms = 0;
+    if (wait_ms > 600000) wait_ms = 600000;
+    TileMCU_Ra_11H_g_rx_wait = wait_ms; /* 0 = 持续阻塞等待（由接收模式/硬件超时结束） */
+}
 static uint8_t TileMCU_Ra_11H_g_sync = 0x12;
 static float TileMCU_Ra_11H_g_freq = 470.5f;
 static int TileMCU_Ra_11H_g_bw = 125, TileMCU_Ra_11H_g_sf = 9, TileMCU_Ra_11H_g_cr = 1, TileMCU_Ra_11H_g_power = 22;
@@ -226,6 +243,7 @@ static void TileMCU_Ra_11H_ApplyConfig(void)
     TileMCU_Ra_11H_SetPacketParams(255);
     TileMCU_Ra_11H_SpiCmd(0x0213, &fb, 1); /* RX/TX 完成回 STDBY_RC */
     TileMCU_Ra_11H_ClearIrq();
+    TileMCU_Ra_11H_g_rx_continuous = 0;
     TileMCU_Ra_11H_g_configured = 1;
 }
 
@@ -248,10 +266,15 @@ static void TileMCU_Ra_11H_LoraStartReceive(int timeout_ms)
     uint32_t ticks;
     uint8_t rx[3];
     if (TileMCU_Ra_11H_g_sleep) TileMCU_Ra_11H_LoRaWake();
+    if (timeout_ms <= 0 && TileMCU_Ra_11H_g_rx_continuous) {
+        /* 已处于持续接收：直接复用，禁止 SetStandby 踢出 RX 制造收包盲区 */
+        return;
+    }
     TileMCU_Ra_11H_SetStandby();
     TileMCU_Ra_11H_SetPacketParams(255); /* 接收前恢复最大负载长度 */
     TileMCU_Ra_11H_ClearIrq();
-    TileMCU_Ra_11H_g_rx_wait = (timeout_ms > 0) ? timeout_ms : 1000;
+    TileMCU_Ra_11H_g_rx_wait = (timeout_ms > 0) ? timeout_ms : 0; /* 0=持续阻塞等待，直到 RX_DONE 或硬件超时 */
+    TileMCU_Ra_11H_g_rx_continuous = (timeout_ms <= 0) ? 1 : 0;
     if (timeout_ms > 0) {
         ticks = (uint32_t)timeout_ms * 32768UL / 1000UL;
         if (ticks > 0xFFFFFEUL) ticks = 0xFFFFFEUL;
@@ -266,6 +289,7 @@ static void TileMCU_Ra_11H_LoraStartReceive(int timeout_ms)
 
 static void TileMCU_Ra_11H_LoRaSleep(int sleep)
 {
+    TileMCU_Ra_11H_g_rx_continuous = 0;
     if (sleep) {
         uint8_t p[5] = {0x01, 0x00, 0x00, 0x00, 0x00}; /* warm start，无 RTC 定时 */
         TileMCU_Ra_11H_SpiCmd(0x011B, p, 5); /* SET_SLEEP */
@@ -280,6 +304,7 @@ static void TileMCU_Ra_11H_LoRaSleep(int sleep)
 static void TileMCU_Ra_11H_LoRaDeepSleep(int duration_ms)
 {
     uint8_t p[5] = {0x00, 0x00, 0x00, 0x00, 0x00}; /* cold sleep */
+    TileMCU_Ra_11H_g_rx_continuous = 0;
     TileMCU_Ra_11H_SpiCmd(0x011B, p, 5);
     TileMCU_Ra_11H_g_sleep = 1;
     if (duration_ms > 0) bsp_delay_ms((unsigned)duration_ms);
@@ -305,6 +330,7 @@ static int TileMCU_Ra_11H_LoRaCAD(int timeout_ms)
     int waited = 0;
     if (timeout_ms <= 0) timeout_ms = 20;
     if (TileMCU_Ra_11H_g_sleep) TileMCU_Ra_11H_LoRaWake();
+    TileMCU_Ra_11H_g_rx_continuous = 0;
     TileMCU_Ra_11H_SetStandby();
     TileMCU_Ra_11H_ClearIrq();
     TileMCU_Ra_11H_SpiCmd(0x020D, cad, 7); /* SET_CAD_PARAMS */
@@ -343,6 +369,7 @@ static void TileMCU_Ra_11H_Send(const uint8_t *data, int len)
     int i, waited = 0;
     if (!data || len <= 0) return;
     if (len > 255) len = 255;
+    TileMCU_Ra_11H_g_rx_continuous = 0;
     if (TileMCU_Ra_11H_g_sleep) TileMCU_Ra_11H_LoRaWake();
     TileMCU_Ra_11H_SetStandby();
     TileMCU_Ra_11H_SetPacketParams(len);
@@ -371,18 +398,33 @@ static void TileMCU_Ra_11H_SendText(const char *text)
 static int TileMCU_Ra_11H_Receive(uint8_t *buf, int max_len)
 {
     uint32_t irq = 0;
+    uint32_t term;
+    uint32_t active = (1UL << 4) | (1UL << 5); /* PREAMBLE_DETECTED / HEADER_VALID */
     uint8_t st[2] = {0, 0};
     uint8_t rd[2];
-    int len = 0, waited = 0;
+    int len = 0, waited = 0, grace = 0;
     if (!buf || max_len <= 0) return 0;
+    term = (1UL << 3) | (1UL << 10) | (1UL << 6) | (1UL << 7); /* RX_DONE / RX_TIMEOUT / HEADER_ERR / CRC_ERROR */
     irq = TileMCU_Ra_11H_IrqStatus();
-    while (!(irq & ((1UL << 3) | (1UL << 10))) && waited < TileMCU_Ra_11H_g_rx_wait) {
+    while (!(irq & term) && (TileMCU_Ra_11H_g_rx_wait == 0 || waited < TileMCU_Ra_11H_g_rx_wait)) {
         bsp_delay_ms(1);
         waited++;
         irq = TileMCU_Ra_11H_IrqStatus();
     }
+    if (!(irq & (1UL << 3)) && !(irq & (1UL << 10)) && (irq & active)) {
+        /* 软件等待到期但正在收包：额外宽限，避免把正在飞来的包掐断 */
+        grace = TileMCU_Ra_11H_g_rx_grace;
+        while (!(irq & term) && grace > 0) {
+            bsp_delay_ms(1);
+            grace--;
+            irq = TileMCU_Ra_11H_IrqStatus();
+        }
+    }
     if (!(irq & (1UL << 3))) { /* 无 RX_DONE */
-        if (irq) TileMCU_Ra_11H_ClearIrq();
+        if (irq & (term & ~(1UL << 3))) {
+            TileMCU_Ra_11H_ClearIrq();
+            TileMCU_Ra_11H_g_rx_continuous = 0; /* 硬件超时/错误已退出 RX，下次重新进入 */
+        }
         return 0;
     }
     TileMCU_Ra_11H_SpiReadCmd(0x0203, NULL, 0, st, 2); /* GET_RXBUFFER_STATUS: len, start */
@@ -430,11 +472,12 @@ static void TileMCU_Ra_11H_Command(const char *cmd)
     if (cmd) TileMCU_Ra_11H_SendText(cmd);
 }
 
+/* ---- LoRaWAN 参数与收发（工程占位示例：把 EUI 平铺成裸 LoRa 帧，非真实 LoRaWAN MAC；生产请接协议栈或 AT 模组） ---- */
 static char TileMCU_Ra_11H_g_region[8] = "CN470";
 static int TileMCU_Ra_11H_g_activation = 1;
 static char TileMCU_Ra_11H_g_dev_eui[17] = "0011223344556677";
 static char TileMCU_Ra_11H_g_join_eui[17] = "70B3D57ED0000000";
-static char TileMCU_Ra_11H_g_app_key[33] = "2B7E151628AED2A6ABF7158809CF4F3C";
+static char TileMCU_Ra_11H_g_app_key[33] = "00000000000000000000000000000000";
 static char TileMCU_Ra_11H_g_dev_addr[9] = "26011BDA";
 static char TileMCU_Ra_11H_g_nwk_skey[33] = "";
 static char TileMCU_Ra_11H_g_app_skey[33] = "";

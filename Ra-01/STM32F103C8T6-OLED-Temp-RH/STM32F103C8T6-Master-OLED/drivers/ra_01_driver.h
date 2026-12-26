@@ -67,6 +67,23 @@ static void TileMCU_Ra_01_Init(const char *spi, const char *cs, const char *irq,
     TileMCU_Ra_01_WaitBusy();
 }
 
+#ifndef BSP_LORA_RX_GRACE_MS_DEFAULT
+#define BSP_LORA_RX_GRACE_MS_DEFAULT 500
+#endif
+static int TileMCU_Ra_01_g_rx_grace = BSP_LORA_RX_GRACE_MS_DEFAULT;
+static int TileMCU_Ra_01_g_rx_continuous = 0;
+static inline void TileMCU_Ra_01_LoraSetRxGraceMs(int grace_ms)
+{
+    if (grace_ms < 0) grace_ms = 0;
+    if (grace_ms > 10000) grace_ms = 10000;
+    TileMCU_Ra_01_g_rx_grace = grace_ms;
+}
+static inline void TileMCU_Ra_01_LoraSetRxWaitMs(int wait_ms)
+{
+    if (wait_ms < 0) wait_ms = 0;
+    if (wait_ms > 600000) wait_ms = 600000;
+    TileMCU_Ra_01_g_rx_wait = wait_ms; /* 0 = 持续阻塞等待（由接收模式/硬件超时结束） */
+}
 static uint8_t TileMCU_Ra_01_g_sync = 0x12;
 static float TileMCU_Ra_01_g_freq = 433.0f;
 static int TileMCU_Ra_01_g_preamble = 8;
@@ -119,29 +136,39 @@ static void TileMCU_Ra_01_LoraConfig(float freq_mhz, int bw_khz, int sf, int cr,
     if (bw_khz >= 500) bw_code = 9; else if (bw_khz >= 250) bw_code = 8; else if (bw_khz >= 125) bw_code = 7; else bw_code = 6;
     if (sf < 6) sf = 6;
     if (sf > 12) sf = 12;
+    /* 2026-12-26 核对 SX1276 DS Table 58 + RadioLib SX127x：以下寄存器地址与取值均正确，此处仅补充注释：
+       0x1D=BW+CR(CR左移1,bit0显式头), 0x1E=SF+CRC, 0x1F=SymbTimeout, 0x26=ModemConfig3(bit3=LDRO,bit2=AGC),
+       0x31=DetectOptimize(0x43), 0x33=InvertIQ(0x27=标准), 0x37=DetectionThreshold(0x0A), 0x39=SyncWord */
     TileMCU_Ra_01_WriteReg(0x1D, (uint8_t)((bw_code << 4) | ((cr & 0x07) << 1))); /* BW + CR + 显式头 */
     TileMCU_Ra_01_WriteReg(0x1E, (uint8_t)(((sf & 0x0F) << 4) | (TileMCU_Ra_01_g_crc ? 0x04 : 0x00))); /* SF + CRC */
-    TileMCU_Ra_01_WriteReg(0x1F, 0xFF); /* SymbTimeoutLsb（连续接收下不使用） */
-    TileMCU_Ra_01_WriteReg(0x26, (sf >= 11) ? 0x0C : 0x04); /* AGC 自动增益 + 低速率优化 */
-    TileMCU_Ra_01_WriteReg(0x31, 0x43); /* RegDetectOptimize：SF7~12 推荐值 */
-    TileMCU_Ra_01_WriteReg(0x33, 0x27); /* RegInvertIQ：正常 IQ */
-    TileMCU_Ra_01_WriteReg(0x37, 0x0A); /* RegDetectionThreshold */
+    TileMCU_Ra_01_WriteReg(0x1F, 0xFF); /* RegSymbTimeoutLsb（连续接收不用，保留初值） */
+    TileMCU_Ra_01_WriteReg(0x26, ((1u << sf) >= 16u * (unsigned)bw_khz) ? 0x0C : 0x04); /* updated 2026-12-26: AGC自动增益+LDRO(bit3);LDRO=2^SF/BW>16ms, 依据 SX1276 DS §4.1.1 */
+    TileMCU_Ra_01_WriteReg(0x31, 0x43); /* RegDetectOptimize：SF7~12 推荐值 0x43 */
+    TileMCU_Ra_01_WriteReg(0x33, 0x27); /* RegInvertIQ：0x27 = 标准 IQ（非反相） */
+    TileMCU_Ra_01_WriteReg(0x37, 0x0A); /* RegDetectionThreshold：0x0A */
     TileMCU_Ra_01_WriteReg(0x39, TileMCU_Ra_01_g_sync); /* RegSyncWord：0x12 私有网络 / 0x34 公共网络 */
     TileMCU_Ra_01_WriteReg(0x20, (uint8_t)((TileMCU_Ra_01_g_preamble >> 8) & 0xFF)); /* RegPreambleMsb */
     TileMCU_Ra_01_WriteReg(0x21, (uint8_t)(TileMCU_Ra_01_g_preamble & 0xFF)); /* RegPreambleLsb */
     if (power_dbm > 20) power_dbm = 20;
     if (power_dbm < 2) power_dbm = 2;
     TileMCU_Ra_01_WriteReg(0x09, (uint8_t)(0x80 | (power_dbm - 2))); /* PA_BOOST */
-    TileMCU_Ra_01_WriteReg(0x4D, 0x87); /* PaDac：+20dBm 高功率 */
+    /* updated 2026-12-26: PaDac=0x87 仅供 +20dBm 档；20dBm 以下用 0x84 降低 PA 电流。依据 SX1276 DS §5.4.4 */
+    TileMCU_Ra_01_WriteReg(0x4D, (power_dbm >= 20) ? 0x87 : 0x84); /* PaDac：+20dBm 高功率 / 常规档 */
     TileMCU_Ra_01_WriteReg(0x0C, 0x23); /* LNA 最大增益 */
     TileMCU_Ra_01_WriteReg(0x12, 0xFF); /* 清中断 */
     TileMCU_Ra_01_WriteReg(0x01, 0x81); /* STANDBY + LoRa */
+    TileMCU_Ra_01_g_rx_continuous = 0;
 }
 
 static void TileMCU_Ra_01_LoraStartReceive(int timeout_ms)
 {
+    if (timeout_ms <= 0 && TileMCU_Ra_01_g_rx_continuous) {
+        /* 已处于持续接收：直接复用，禁止反复切模式制造收包盲区 */
+        return;
+    }
     TileMCU_Ra_01_WriteReg(0x12, 0xFF);
-    TileMCU_Ra_01_g_rx_wait = (timeout_ms > 0) ? timeout_ms : 1000;
+    TileMCU_Ra_01_g_rx_wait = (timeout_ms > 0) ? timeout_ms : 0; /* 0=持续阻塞等待，直到 RxDone */
+    TileMCU_Ra_01_g_rx_continuous = (timeout_ms <= 0) ? 1 : 0;
     /* SX127x 使用连续接收，由软件轮询超时；避免 RegSymbTimeout 配置错误导致收不到包 */
     TileMCU_Ra_01_WriteReg(0x01, 0x85); /* RX continuous + LoRa */
 }
@@ -151,6 +178,7 @@ static int TileMCU_Ra_01_LoRaCAD(int timeout_ms)
     uint8_t irq;
     int waited = 0;
     if (timeout_ms <= 0) timeout_ms = 20;
+    TileMCU_Ra_01_g_rx_continuous = 0;
     TileMCU_Ra_01_WriteReg(0x12, 0xFF);
     TileMCU_Ra_01_WriteReg(0x01, 0x87); /* LoRa CAD 模式 */
     while (waited < timeout_ms) {
@@ -171,17 +199,20 @@ static int TileMCU_Ra_01_LoRaCAD(int timeout_ms)
 
 static void TileMCU_Ra_01_LoRaSleep(int sleep)
 {
+    TileMCU_Ra_01_g_rx_continuous = 0;
     TileMCU_Ra_01_WriteReg(0x01, sleep ? 0x80 : 0x81);
 }
 
 static void TileMCU_Ra_01_LoRaDeepSleep(int duration_ms)
 {
+    TileMCU_Ra_01_g_rx_continuous = 0;
     TileMCU_Ra_01_WriteReg(0x01, 0x80); /* SLEEP + LoRa 模式，最低功耗 */
     if (duration_ms > 0) bsp_delay_ms((unsigned)duration_ms);
 }
 
 static void TileMCU_Ra_01_LoRaWake(void)
 {
+    TileMCU_Ra_01_g_rx_continuous = 0;
     TileMCU_Ra_01_WriteReg(0x01, 0x81); /* STANDBY */
     bsp_delay_ms(2);
 }
@@ -205,9 +236,11 @@ static void TileMCU_Ra_01_Send(const uint8_t *data, int len)
     int i, waited = 0;
     if (!data || len <= 0) return;
     if (len > 255) len = 255;
+    TileMCU_Ra_01_g_rx_continuous = 0;
     TileMCU_Ra_01_WriteReg(0x01, 0x81); /* STANDBY + LoRa */
+    /* updated 2026-12-26: 发包前用 RegFifoAddrPtr(0x0D) 指向 TxBase(0)，避免沿用上次读取指针。依据 SX1276 DS + RadioLib startTransmit */
+    TileMCU_Ra_01_WriteReg(0x0D, 0x00); /* FifoAddrPtr = TxBase */
     TileMCU_Ra_01_WriteReg(0x0E, 0x00); /* FifoTxBaseAddr */
-    TileMCU_Ra_01_WriteReg(0x0D, 0x00); /* FifoAddrPtr */
     TileMCU_Ra_01_Cs(0);
     TileMCU_Ra_01_SpiXfer(0x80); /* FIFO 写 */
     for (i = 0; i < len; ++i) TileMCU_Ra_01_SpiXfer(data[i]);
@@ -245,16 +278,32 @@ static void TileMCU_Ra_01_IrqHandler(void)
 static int TileMCU_Ra_01_Receive(uint8_t *buf, int max_len)
 {
     uint8_t irq;
-    int len = 0, i, waited = 0;
+    int len = 0, i, waited = 0, grace = 0;
     if (!buf || max_len <= 0) return 0;
     irq = TileMCU_Ra_01_ReadReg(0x12);
-    while (!(irq & 0x40) && waited < TileMCU_Ra_01_g_rx_wait) {
+    while (!(irq & (0x40 | 0x80)) && (TileMCU_Ra_01_g_rx_wait == 0 || waited < TileMCU_Ra_01_g_rx_wait)) {
         bsp_delay_ms(1);
         waited++;
         irq = TileMCU_Ra_01_ReadReg(0x12);
     }
-    if (!(irq & 0x40)) return 0; /* RxDone（IRQ bit6） */
+    if (!(irq & 0x40) && !(irq & 0x80) && (irq & 0x10)) {
+        /* 软件等待到期但已检测到有效包头（ValidHeader）：宽限收完，避免掐断在飞的包 */
+        grace = TileMCU_Ra_01_g_rx_grace;
+        while (!(irq & (0x40 | 0x80)) && grace > 0) {
+            bsp_delay_ms(1);
+            grace--;
+            irq = TileMCU_Ra_01_ReadReg(0x12);
+        }
+    }
+    if (!(irq & 0x40)) {
+        if (irq & 0x80) {
+            TileMCU_Ra_01_WriteReg(0x12, 0xFF);
+            TileMCU_Ra_01_g_rx_continuous = 0; /* 硬件超时已退出 RX，下次重新进入 */
+        }
+        return 0; /* RxDone（IRQ bit6） */
+    }
     len = (int)TileMCU_Ra_01_ReadReg(0x13); /* RxNbBytes */
+    /* updated 2026-12-26: RxDone 后先读 RegFifoRxCurrentAddr(0x10) 写入 RegFifoAddrPtr(0x0D) 再突发读 RegFifo。依据 SX1276 DS §5.5.3 + RadioLib readData */
     TileMCU_Ra_01_WriteReg(0x0D, TileMCU_Ra_01_ReadReg(0x10)); /* FifoAddrPtr = FifoRxCurrentAddr */
     if (len > max_len) len = max_len;
     TileMCU_Ra_01_Cs(0);
@@ -293,12 +342,12 @@ static void TileMCU_Ra_01_Command(const char *cmd)
     }
 }
 
-/* ---- LoRaWAN 参数与收发（基于本型号 SPI 射频通道） ---- */
+/* ---- LoRaWAN 参数与收发（工程占位示例：把 EUI 平铺成裸 LoRa 帧，非真实 LoRaWAN MAC；生产请接协议栈或 AT 模组） ---- */
 static char TileMCU_Ra_01_g_region[8] = "CN470";
 static int TileMCU_Ra_01_g_activation = 1;
 static char TileMCU_Ra_01_g_dev_eui[17] = "0011223344556677";
 static char TileMCU_Ra_01_g_join_eui[17] = "70B3D57ED0000000";
-static char TileMCU_Ra_01_g_app_key[33] = "2B7E151628AED2A6ABF7158809CF4F3C";
+static char TileMCU_Ra_01_g_app_key[33] = "00000000000000000000000000000000";
 static char TileMCU_Ra_01_g_dev_addr[9] = "26011BDA";
 static char TileMCU_Ra_01_g_nwk_skey[33] = "";
 static char TileMCU_Ra_01_g_app_skey[33] = "";

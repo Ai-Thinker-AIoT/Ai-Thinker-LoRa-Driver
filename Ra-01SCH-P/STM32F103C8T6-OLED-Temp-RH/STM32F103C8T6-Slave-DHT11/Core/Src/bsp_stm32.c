@@ -1766,6 +1766,332 @@ void bsp_pwm_stop(const char *timer, const char *channel)
 }
 
 /* ------------------------------------------------------------------------- */
+/* BLDC / PMSM hardware backend: 3-phase complementary PWM, ESC PWM, encoder */
+/* ------------------------------------------------------------------------- */
+static TIM_HandleTypeDef g_bldc_htim;
+static int g_bldc_active = 0;
+static uint32_t g_bldc_arr = 3600u;
+void bsp_bldc_hal_bridge_stop(const char *timer, int brake);
+
+static uint8_t bsp_bldc_timer_af(const char *timer)
+{
+#if defined(BSP_FAMILY_F4)
+    if (timer && strcmp(timer, "TIM1") == 0) return GPIO_AF1_TIM1;
+    if (timer && strcmp(timer, "TIM2") == 0) return GPIO_AF1_TIM2;
+    if (timer && strcmp(timer, "TIM3") == 0) return GPIO_AF2_TIM3;
+    if (timer && strcmp(timer, "TIM4") == 0) return GPIO_AF2_TIM4;
+#else
+    (void)timer;
+#endif
+    return 0;
+}
+
+static void bsp_bldc_tim_oc_init(TIM_HandleTypeDef *h, uint32_t channel, uint32_t pulse)
+{
+    TIM_OC_InitTypeDef oc;
+    memset(&oc, 0, sizeof(oc));
+    oc.OCMode = TIM_OCMODE_PWM1;
+    oc.Pulse = pulse;
+    oc.OCPolarity = TIM_OCPOLARITY_HIGH;
+    oc.OCNPolarity = TIM_OCPOLARITY_HIGH;
+    oc.OCFastMode = TIM_OCFAST_DISABLE;
+    oc.OCIdleState = TIM_OCIDLESTATE_RESET;
+    oc.OCNIdleState = TIM_OCNIDLESTATE_RESET;
+    HAL_TIM_PWM_ConfigChannel(h, &oc, channel);
+}
+
+void bsp_bldc_hal_bridge_init(const char *timer,
+                              const char *uh, const char *ul,
+                              const char *vh, const char *vl,
+                              const char *wh, const char *wl,
+                              int pwm_hz, int deadtime_ns)
+{
+    uint32_t tclk, total, psc = 0, arr, dt_ticks;
+    uint8_t af;
+    TIM_BreakDeadTimeConfigTypeDef bd;
+    g_bldc_active = 0;
+    if (!timer || strcmp(timer, "TIM1") != 0) return;
+    if (pwm_hz < 1000) pwm_hz = 1000;
+    if (pwm_hz > 60000) pwm_hz = 60000;
+    if (deadtime_ns < 0) deadtime_ns = 0;
+    if (deadtime_ns > 10000) deadtime_ns = 10000;
+    af = bsp_bldc_timer_af("TIM1");
+    bsp_gpio_config_af(uh, GPIO_MODE_AF_PP, af);
+    bsp_gpio_config_af(ul, GPIO_MODE_AF_PP, af);
+    bsp_gpio_config_af(vh, GPIO_MODE_AF_PP, af);
+    bsp_gpio_config_af(vl, GPIO_MODE_AF_PP, af);
+    bsp_gpio_config_af(wh, GPIO_MODE_AF_PP, af);
+    bsp_gpio_config_af(wl, GPIO_MODE_AF_PP, af);
+    bsp_tim_clock("TIM1");
+    tclk = bsp_tim_clock_hz("TIM1");
+    if (tclk == 0u) tclk = 72000000u;
+    total = tclk / (uint32_t)pwm_hz;
+    if (total < 100u) total = 100u;
+    while (psc < 65535u && total / (psc + 1u) > 60000u) psc++;
+    arr = total / (psc + 1u);
+    if (arr < 2u) arr = 2u;
+
+    memset(&g_bldc_htim, 0, sizeof(g_bldc_htim));
+    g_bldc_htim.Instance = TIM1;
+    g_bldc_htim.Init.Prescaler = psc;
+    g_bldc_htim.Init.CounterMode = TIM_COUNTERMODE_UP;
+    g_bldc_htim.Init.Period = arr;
+    g_bldc_htim.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+    g_bldc_htim.Init.RepetitionCounter = 0;
+    g_bldc_htim.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
+    if (HAL_TIM_PWM_Init(&g_bldc_htim) != HAL_OK) return;
+    bsp_bldc_tim_oc_init(&g_bldc_htim, TIM_CHANNEL_1, 0);
+    bsp_bldc_tim_oc_init(&g_bldc_htim, TIM_CHANNEL_2, 0);
+    bsp_bldc_tim_oc_init(&g_bldc_htim, TIM_CHANNEL_3, 0);
+
+    dt_ticks = ((uint32_t)deadtime_ns * (tclk / 1000000u)) / 1000u;
+    if (dt_ticks > 127u) dt_ticks = 127u;
+    memset(&bd, 0, sizeof(bd));
+    bd.OffStateRunMode = TIM_OSSR_ENABLE;
+    bd.OffStateIDLEMode = TIM_OSSI_ENABLE;
+    bd.LockLevel = TIM_LOCKLEVEL_OFF;
+    bd.DeadTime = (uint8_t)dt_ticks;
+    bd.BreakState = TIM_BREAK_DISABLE;
+    bd.BreakPolarity = TIM_BREAKPOLARITY_HIGH;
+    bd.AutomaticOutput = TIM_AUTOMATICOUTPUT_ENABLE;
+    HAL_TIMEx_ConfigBreakDeadTime(&g_bldc_htim, &bd);
+
+    HAL_TIM_PWM_Start(&g_bldc_htim, TIM_CHANNEL_1);
+    HAL_TIMEx_PWMN_Start(&g_bldc_htim, TIM_CHANNEL_1);
+    HAL_TIM_PWM_Start(&g_bldc_htim, TIM_CHANNEL_2);
+    HAL_TIMEx_PWMN_Start(&g_bldc_htim, TIM_CHANNEL_2);
+    HAL_TIM_PWM_Start(&g_bldc_htim, TIM_CHANNEL_3);
+    HAL_TIMEx_PWMN_Start(&g_bldc_htim, TIM_CHANNEL_3);
+    g_bldc_arr = arr;
+    g_bldc_active = 1;
+    bsp_bldc_hal_bridge_stop("TIM1", 0);
+}
+
+void bsp_bldc_hal_bridge_set(const char *timer, int du, int dv, int dw, int mask)
+{
+    int duty[3];
+    int i;
+    uint32_t ch;
+    if (!g_bldc_active || !timer || strcmp(timer, "TIM1") != 0) return;
+    duty[0] = du;
+    duty[1] = dv;
+    duty[2] = dw;
+    for (i = 0; i < 3; ++i) {
+        uint32_t ccr;
+        uint32_t cc_bits;
+        if (duty[i] < 0) duty[i] = 0;
+        if (duty[i] > 1000) duty[i] = 1000;
+        ch = (i == 0) ? TIM_CHANNEL_1 : (i == 1) ? TIM_CHANNEL_2 : TIM_CHANNEL_3;
+        ccr = ((uint32_t)duty[i] * (g_bldc_arr + 1u)) / 1000u;
+        __HAL_TIM_SET_COMPARE(&g_bldc_htim, ch, ccr);
+        /* CCxE = bit(4*i), CCxNE = bit(4*i+2) */
+        cc_bits = (1u << (4 * i)) | (1u << (4 * i + 2));
+        if (mask & (1 << i)) {
+            TIM1->CCER |= cc_bits;
+        } else {
+            TIM1->CCER &= ~cc_bits;
+        }
+    }
+}
+
+void bsp_bldc_hal_bridge_stop(const char *timer, int brake)
+{
+    uint32_t all_bits = 0x0555u; /* CH1/2/3 E+NE: bits 0,2,4,6,8,10 */
+    if (!g_bldc_active || !timer || strcmp(timer, "TIM1") != 0) return;
+    if (brake) {
+        /* 下桥臂常开：占空比 0%，三相全部使能 */
+        __HAL_TIM_SET_COMPARE(&g_bldc_htim, TIM_CHANNEL_1, 0);
+        __HAL_TIM_SET_COMPARE(&g_bldc_htim, TIM_CHANNEL_2, 0);
+        __HAL_TIM_SET_COMPARE(&g_bldc_htim, TIM_CHANNEL_3, 0);
+        TIM1->CCER |= all_bits;
+    } else {
+        TIM1->CCER &= ~all_bits;
+    }
+}
+
+/* 航模电调 PWM：TIM2/3/4 独立句柄，1us 分辨率，50~400Hz */
+static TIM_HandleTypeDef g_bldc_esc_htim[4];
+static int g_bldc_esc_inited[4] = {0, 0, 0, 0};
+static uint32_t g_bldc_esc_chan[4] = {0, 0, 0, 0};
+static int g_bldc_esc_hz[4] = {0, 0, 0, 0};
+static char g_bldc_esc_pin[4][8];
+
+static int bsp_bldc_timer_idx(const char *timer)
+{
+    if (!timer) return -1;
+    if (strcmp(timer, "TIM1") == 0) return 0;
+    if (strcmp(timer, "TIM2") == 0) return 1;
+    if (strcmp(timer, "TIM3") == 0) return 2;
+    if (strcmp(timer, "TIM4") == 0) return 3;
+    return -1;
+}
+
+static uint32_t bsp_bldc_channel_bit(const char *channel)
+{
+    if (!channel) return TIM_CHANNEL_1;
+    if (strstr(channel, "2")) return TIM_CHANNEL_2;
+    if (strstr(channel, "3")) return TIM_CHANNEL_3;
+    if (strstr(channel, "4")) return TIM_CHANNEL_4;
+    return TIM_CHANNEL_1;
+}
+
+void bsp_bldc_hal_esc_write(const char *timer, const char *channel, const char *pin,
+                            int hz, int pulse_us)
+{
+    int idx;
+    uint32_t tclk, psc, arr, oc_chan;
+    uint8_t af;
+    TIM_HandleTypeDef *h;
+    idx = bsp_bldc_timer_idx(timer);
+    if (idx < 0 || idx == 0) return; /* TIM1 保留给三相桥 */
+    if (hz < 50) hz = 50;
+    if (hz > 400) hz = 400;
+    if (pulse_us < 1000) pulse_us = 1000;
+    if (pulse_us > 2000) pulse_us = 2000;
+    af = bsp_bldc_timer_af(timer);
+    bsp_gpio_config_af(pin, GPIO_MODE_AF_PP, af);
+    bsp_tim_clock(timer);
+    tclk = bsp_tim_clock_hz(timer);
+    if (tclk == 0u) tclk = 72000000u;
+    psc = tclk / 1000000u;
+    if (psc == 0u) psc = 1u;
+    arr = 1000000u / (uint32_t)hz;
+    if (arr < 2001u) arr = 2001u;
+    if (arr > 60000u) arr = 60000u;
+    oc_chan = bsp_bldc_channel_bit(channel);
+    h = &g_bldc_esc_htim[idx];
+    if (g_bldc_esc_inited[idx] && g_bldc_esc_chan[idx] == oc_chan &&
+        g_bldc_esc_hz[idx] == hz && pin && strcmp(g_bldc_esc_pin[idx], pin) == 0) {
+        __HAL_TIM_SET_COMPARE(h, oc_chan, (uint32_t)pulse_us);
+        return;
+    }
+    g_bldc_esc_inited[idx] = 0;
+    memset(h, 0, sizeof(*h));
+    h->Instance = bsp_tim_instance(timer);
+    h->Init.Prescaler = psc - 1u;
+    h->Init.CounterMode = TIM_COUNTERMODE_UP;
+    h->Init.Period = arr - 1u;
+    h->Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+    h->Init.RepetitionCounter = 0;
+    h->Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
+    if (HAL_TIM_PWM_Init(h) != HAL_OK) return;
+    bsp_bldc_tim_oc_init(h, oc_chan, (uint32_t)pulse_us);
+    HAL_TIM_PWM_Start(h, oc_chan);
+    __HAL_TIM_SET_COMPARE(h, oc_chan, (uint32_t)pulse_us);
+    g_bldc_esc_chan[idx] = oc_chan;
+    g_bldc_esc_hz[idx] = hz;
+    memset(g_bldc_esc_pin[idx], 0, sizeof(g_bldc_esc_pin[idx]));
+    if (pin) strncpy(g_bldc_esc_pin[idx], pin, sizeof(g_bldc_esc_pin[idx]) - 1);
+    g_bldc_esc_inited[idx] = 1;
+}
+
+/* AB 正交编码器：TIM2/TIM3/TIM4 编码器模式 TI12 */
+static TIM_HandleTypeDef g_bldc_enc_htim[4];
+static int g_bldc_enc_inited[4] = {0, 0, 0, 0};
+
+static int bsp_bldc_enc_idx(const char *timer)
+{
+    if (!timer) return -1;
+    if (strcmp(timer, "TIM2") == 0) return 1;
+    if (strcmp(timer, "TIM3") == 0) return 2;
+    if (strcmp(timer, "TIM4") == 0) return 3;
+    return -1;
+}
+
+static void bsp_bldc_encoder_pin_init(const char *pin_name, const char *timer)
+{
+    bsp_pin_ref_t p;
+    GPIO_InitTypeDef gi;
+    uint8_t af = bsp_bldc_timer_af(timer);
+    if (!bsp_parse_pin(pin_name, &p)) return;
+    bsp_gpio_clock_enable(p.index);
+    memset(&gi, 0, sizeof(gi));
+    gi.Pin = p.pin;
+    gi.Pull = GPIO_PULLUP;
+    gi.Speed = GPIO_SPEED_FREQ_HIGH;
+#if defined(BSP_FAMILY_F4)
+    gi.Mode = GPIO_MODE_AF_PP;
+    gi.Alternate = af;
+#else
+    (void)af;
+    gi.Mode = GPIO_MODE_INPUT;
+#endif
+    HAL_GPIO_Init(p.port, &gi);
+}
+
+int bsp_bldc_hal_encoder_init(const char *timer, const char *a_pin, const char *b_pin)
+{
+    int idx = bsp_bldc_enc_idx(timer);
+    TIM_HandleTypeDef *h;
+    TIM_Encoder_InitTypeDef enc;
+    if (idx < 0) return 0;
+    bsp_bldc_encoder_pin_init(a_pin, timer);
+    bsp_bldc_encoder_pin_init(b_pin, timer);
+    bsp_tim_clock(timer);
+    h = &g_bldc_enc_htim[idx];
+    memset(h, 0, sizeof(*h));
+    h->Instance = bsp_tim_instance(timer);
+    h->Init.Prescaler = 0;
+    h->Init.CounterMode = TIM_COUNTERMODE_UP;
+    h->Init.Period = 0xFFFFu;
+    h->Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+    h->Init.RepetitionCounter = 0;
+    h->Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_ENABLE;
+    memset(&enc, 0, sizeof(enc));
+    enc.EncoderMode = TIM_ENCODERMODE_TI12;
+    enc.IC1Polarity = TIM_ICPOLARITY_RISING;
+    enc.IC1Selection = TIM_ICSELECTION_DIRECTTI;
+    enc.IC1Prescaler = TIM_ICPSC_DIV1;
+    enc.IC1Filter = 0;
+    enc.IC2Polarity = TIM_ICPOLARITY_RISING;
+    enc.IC2Selection = TIM_ICSELECTION_DIRECTTI;
+    enc.IC2Prescaler = TIM_ICPSC_DIV1;
+    enc.IC2Filter = 0;
+    if (HAL_TIM_Encoder_Init(h, &enc) != HAL_OK) return 0;
+    HAL_TIM_Encoder_Start(h, TIM_CHANNEL_1);
+    HAL_TIM_Encoder_Start(h, TIM_CHANNEL_2);
+    __HAL_TIM_SET_COUNTER(h, 0);
+    g_bldc_enc_inited[idx] = 1;
+    return 1;
+}
+
+int bsp_bldc_hal_encoder_read(const char *timer)
+{
+    int idx = bsp_bldc_enc_idx(timer);
+    if (idx < 0 || !g_bldc_enc_inited[idx]) return 0;
+    return (int)(int16_t)__HAL_TIM_GET_COUNTER(&g_bldc_enc_htim[idx]);
+}
+
+/* 微秒时基：DWT CYCCNT -> 32 位微秒累加器 */
+uint32_t bsp_bldc_hal_micros(void)
+{
+    static uint32_t last_cyc = 0;
+    static uint32_t acc_us = 0;
+    uint32_t cyc, delta, per_us;
+#if defined(DWT) && defined(CoreDebug)
+    if ((CoreDebug->DEMCR & CoreDebug_DEMCR_TRCENA_Msk) == 0u) {
+        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    }
+    if ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0u) {
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    }
+    cyc = DWT->CYCCNT;
+    per_us = SystemCoreClock / 1000000u;
+    if (per_us == 0u) per_us = 72u;
+    if (last_cyc == 0u) {
+        last_cyc = cyc;
+        return acc_us;
+    }
+    delta = cyc - last_cyc;
+    last_cyc = cyc;
+    acc_us += delta / per_us;
+    return acc_us;
+#else
+    return HAL_GetTick() * 1000u;
+#endif
+}
+
+/* ------------------------------------------------------------------------- */
 /* Four-wheel car driver: 4x TIM3 PWM + 8x direction GPIO + enable           */
 /* ------------------------------------------------------------------------- */
 static char g_car_pwm[4][8];

@@ -59,7 +59,7 @@ int main(void)
                 { char tx_pkt[32]; snprintf(tx_pkt, sizeof(tx_pkt), "T:%d,H:%d", temp, humi); TileMCU_Ra_01SCH_P_SendText(tx_pkt); }
                 {
                     char fmt_buf[192];
-                    snprintf(fmt_buf, sizeof(fmt_buf), "TX Temp: %d C, RH: %d %%\\r\\n", temp, humi);
+                    snprintf(fmt_buf, sizeof(fmt_buf), "TX Temp: %d C, RH: %d %%\r\n", temp, humi);
                     bsp_uart_send("USART1", fmt_buf);
                 }
                 TileMCU_Ra_01SCH_P_LoraStartReceive(1000);
